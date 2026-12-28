@@ -29,6 +29,7 @@
     *, *::before, *::after { box-sizing: border-box; }
 
     html {
+      color-scheme: dark;
       scroll-behavior: smooth;
       background: var(--bg);
       color: var(--text);
@@ -244,21 +245,28 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 10px;
       padding: 11px 14px;
       border-radius: 8px;
       background: var(--surface);
       border: 1px solid var(--hairline-strong);
       font-family: var(--mono);
-      font-size: 13px;
-      max-width: 470px;
+      font-size: clamp(11px, 1.05vw, 13px);
+      max-width: 520px;
     }
 
     .install-cmd code {
       min-width: 0;
+      flex: 1 1 auto;
       color: var(--text);
       overflow-x: auto;
       white-space: nowrap;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+
+    .install-cmd code::-webkit-scrollbar {
+      display: none;
     }
 
     .install-cmd .prompt { color: var(--muted); margin-right: 8px; user-select: none; }
@@ -726,10 +734,14 @@
       margin: 0;
       padding: 16px;
       overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
       font-family: var(--mono);
       font-size: 12.5px;
       line-height: 1.6;
       color: var(--text);
+      scrollbar-width: thin;
+      scrollbar-color: rgba(238, 240, 245, 0.2) transparent;
     }
 
     .c-acc { color: var(--accent); }
@@ -770,6 +782,8 @@
       section.block { padding: 56px 0; }
       .nav-links { display: none; }
       .figures-grid, .workflow-grid { grid-template-columns: 1fr; }
+      .install-cmd { font-size: 11.5px; }
+      .install-cmd code { white-space: normal; overflow-wrap: anywhere; word-break: normal; overflow-x: visible; }
     }
   </style>
 </head>
