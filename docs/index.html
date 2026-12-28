@@ -1,0 +1,1167 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>js-v8-turbo-skill — V8 JIT Diagnostics &amp; Optimization Agent Skill</title>
+  <meta name="description" content="An open-source agent skill for diagnosing and optimizing JavaScript/TypeScript hot paths in Chromium, Android WebView, and Node.js V8 using --allow-natives-syntax, --trace-deopt-verbose, and clean ABBA CPU profiling." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-deep: #07080d;
+      --bg: #0b0d14;
+      --surface: #11141c;
+      --raised: #1a1e28;
+      --hairline: rgba(238, 240, 245, 0.09);
+      --hairline-strong: rgba(238, 240, 245, 0.16);
+      --text: #eef0f5;
+      --text-2: #a3a9b8;
+      --muted: #7a8296;
+      --accent: #3b82f6;
+      --accent-soft: rgba(59, 130, 246, 0.14);
+      --positive: #4cc38a;
+      --negative: #e5484d;
+      --amber: #e3b341;
+      --sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --max: 1200px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html {
+      scroll-behavior: smooth;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      font-size: 15px;
+      overflow-x: hidden;
+    }
+
+    a { color: inherit; text-decoration: none; }
+
+    .container {
+      max-width: var(--max);
+      margin: 0 auto;
+      padding: 0 28px;
+    }
+
+    /* Quiet technical header */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(11, 13, 20, 0.88);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .nav {
+      height: 60px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 500;
+      font-size: 15px;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-mark {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 5px;
+      background: var(--accent);
+      color: #07080d;
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      color: var(--text-2);
+      font-size: 14px;
+    }
+
+    .nav-links a:hover { color: var(--text); }
+
+    .nav-cta {
+      display: inline-flex;
+      align-items: center;
+      height: 34px;
+      padding: 0 14px;
+      border-radius: 7px;
+      background: var(--raised);
+      border: 1px solid var(--hairline-strong);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 500;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      transition: border-color 140ms ease, background 140ms ease;
+    }
+
+    .nav-cta:hover {
+      border-color: rgba(238, 240, 245, 0.3);
+      background: #222735;
+    }
+
+    /* Hero — asymmetric split with the intro video as the focal bright element */
+    .hero {
+      padding: 84px 0 72px;
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.18fr);
+      gap: 48px;
+      align-items: center;
+    }
+    .hero-grid > *, .oss-grid > *, .cli-grid > *, .figures-grid > *, .workflow-grid > * { min-width: 0; }
+
+    .eyebrow {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--accent);
+      margin-bottom: 16px;
+    }
+
+    h1 {
+      margin: 0 0 18px;
+      font-size: clamp(32px, 4.1vw, 48px);
+      line-height: 1.1;
+      font-weight: 500;
+      letter-spacing: -0.025em;
+      color: var(--text);
+    }
+
+    .hero-lead {
+      margin: 0 0 28px;
+      color: var(--text-2);
+      font-size: 16px;
+      line-height: 1.6;
+      max-width: 48ch;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 44px;
+      padding: 0 20px;
+      border-radius: 8px;
+      background: var(--text);
+      color: #07080d;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      border: none;
+      transition: opacity 140ms ease;
+    }
+
+    .btn-primary:hover { opacity: 0.9; }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 44px;
+      padding: 0 18px;
+      border-radius: 8px;
+      background: var(--raised);
+      border: 1px solid var(--hairline-strong);
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 500;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+      transition: border-color 140ms ease;
+    }
+
+    .btn-secondary:hover { border-color: rgba(238, 240, 245, 0.32); }
+
+    .install-cmd {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 14px;
+      border-radius: 8px;
+      background: var(--surface);
+      border: 1px solid var(--hairline-strong);
+      font-family: var(--mono);
+      font-size: 13px;
+      max-width: 470px;
+    }
+
+    .install-cmd code {
+      min-width: 0;
+      color: var(--text);
+      overflow-x: auto;
+      white-space: nowrap;
+    }
+
+    .install-cmd .prompt { color: var(--muted); margin-right: 8px; user-select: none; }
+
+    .copy-btn {
+      flex-shrink: 0;
+      background: var(--raised);
+      color: var(--text-2);
+      border: 1px solid var(--hairline);
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-family: var(--mono);
+      font-size: 12px;
+      cursor: pointer;
+      transition: color 120ms ease, border-color 120ms ease;
+    }
+
+    .copy-btn:hover { color: var(--text); border-color: var(--hairline-strong); }
+
+    /* Intro video frame */
+    .video-shell {
+      border-radius: 12px;
+      overflow: hidden;
+      background: var(--bg-deep);
+      border: 1px solid var(--hairline-strong);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+
+    .video-chrome {
+      min-height: 36px;
+      padding: 6px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      white-space: nowrap;
+      background: var(--surface);
+      border-bottom: 1px solid var(--hairline);
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .video-controls-mini {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .video-toggle {
+      background: transparent;
+      border: 1px solid var(--hairline);
+      color: var(--text-2);
+      border-radius: 5px;
+      padding: 2px 8px;
+      font-family: var(--mono);
+      font-size: 11px;
+      cursor: pointer;
+    }
+
+    .video-toggle:hover { color: var(--text); border-color: var(--hairline-strong); }
+
+    .video-shell video {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 16 / 9;
+      background: var(--bg);
+    }
+
+    /* Key figures row */
+    .figures {
+      padding: 36px 0;
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .figures-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    .figure-card {
+      padding: 18px 20px;
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+      border-radius: 10px;
+    }
+
+    .figure-value {
+      font-family: var(--mono);
+      font-size: 24px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+      margin-bottom: 4px;
+    }
+
+    .figure-value.positive { color: var(--positive); }
+
+    .figure-label {
+      font-size: 13px;
+      color: var(--text-2);
+    }
+
+    .figure-sub {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    /* Sections */
+    section.block {
+      padding: 80px 0;
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .section-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 24px;
+      margin-bottom: 32px;
+      flex-wrap: wrap;
+    }
+
+    h2 {
+      margin: 0 0 8px;
+      font-size: 28px;
+      line-height: 1.2;
+      font-weight: 500;
+      letter-spacing: -0.02em;
+    }
+
+    .section-sub {
+      margin: 0;
+      color: var(--text-2);
+      max-width: 64ch;
+      font-size: 15px;
+    }
+
+    /* Tabs */
+    .tabs {
+      display: inline-flex;
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+      border-radius: 8px;
+      padding: 3px;
+      gap: 3px;
+    }
+
+    .tab-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-2);
+      font-family: var(--sans);
+      font-size: 13px;
+      font-weight: 500;
+      padding: 7px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 120ms ease, color 120ms ease;
+    }
+
+    .tab-btn[aria-selected="true"] {
+      background: var(--raised);
+      color: var(--text);
+    }
+
+    /* Benchmark chart panel */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .panel-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--hairline);
+      background: rgba(255, 255, 255, 0.015);
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .legend {
+      display: inline-flex;
+      align-items: center;
+      gap: 18px;
+      flex-wrap: wrap;
+      color: var(--text-2);
+      font-family: var(--sans);
+      font-size: 12px;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+
+    .bench-list {
+      padding: 8px 20px 16px;
+    }
+
+    .bench-row {
+      display: grid;
+      grid-template-columns: 240px minmax(0, 1fr) 160px;
+      gap: 20px;
+      align-items: center;
+      padding: 16px 0;
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .bench-row:last-child { border-bottom: none; }
+
+    .bench-name {
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text);
+      margin-bottom: 3px;
+    }
+
+    .bench-ref {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .bench-ref a:hover { color: var(--text-2); text-decoration: underline; }
+
+    .bars {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .bar-line {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 74px;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .bar-track {
+      height: 10px;
+      background: var(--bg-deep);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 3px;
+      transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .bar-naive { background: #475066; }
+    .bar-opt { background: var(--accent); }
+    .bar-wasm { background: var(--positive); }
+
+    .bar-ms {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-2);
+      text-align: right;
+    }
+
+    .bench-metric {
+      text-align: right;
+    }
+
+    .bench-speedup {
+      font-family: var(--mono);
+      font-size: 20px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+    }
+
+    .bench-vs {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .bench-vs.win { color: var(--positive); }
+
+    /* Case studies cards */
+    .oss-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    .oss-card {
+      overflow: hidden;
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+      border-radius: 12px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .oss-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .oss-name {
+      font-family: var(--mono);
+      font-size: 17px;
+      font-weight: 500;
+      color: var(--text);
+    }
+
+    .oss-peak {
+      font-family: var(--mono);
+      font-size: 20px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--positive);
+    }
+
+    .oss-meta {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: -10px;
+    }
+
+    .oss-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--mono);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .oss-table tr { border-top: 1px solid var(--hairline); }
+
+    .oss-table td {
+      padding: 8px 0;
+    }
+
+    .oss-table td:nth-child(1) { color: var(--text); }
+    .oss-table td:nth-child(2) { color: var(--muted); text-align: right; padding-right: 10px; }
+    .oss-table td:nth-child(3) { color: var(--accent); text-align: right; font-weight: 500; }
+
+    .oss-fixes {
+      margin: 0;
+      padding: 14px 0 0;
+      border-top: 1px solid var(--hairline);
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--text-2);
+    }
+
+    .oss-fixes li::before {
+      content: "·";
+      color: var(--muted);
+      margin-right: 8px;
+      font-weight: 600;
+    }
+
+    .oss-link {
+      margin-top: auto;
+      padding-top: 6px;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--accent);
+    }
+
+    .oss-link:hover { text-decoration: underline; }
+
+    /* Applied-in banner for @deepkolos/three.wasm */
+    .applied-card {
+      margin-top: 24px;
+      padding: 20px 24px;
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+
+    .applied-card h3 {
+      margin: 0 0 4px;
+      font-size: 16px;
+      font-weight: 500;
+    }
+
+    .applied-card p {
+      margin: 0;
+      color: var(--text-2);
+      font-size: 14px;
+      max-width: 72ch;
+      overflow-wrap: anywhere;
+    }
+
+    /* Workflow steps */
+    .workflow-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .step-card {
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+      border-radius: 10px;
+      padding: 20px;
+    }
+
+    .step-num {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--accent);
+      margin-bottom: 10px;
+    }
+
+    .step-card h3 {
+      margin: 0 0 8px;
+      font-size: 15px;
+      font-weight: 500;
+    }
+
+    .step-card p {
+      margin: 0;
+      font-size: 13px;
+      color: var(--text-2);
+      line-height: 1.55;
+    }
+
+    /* Code / CLI section */
+    .cli-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    .code-card {
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    .code-head {
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--hairline);
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    pre {
+      margin: 0;
+      padding: 16px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.6;
+      color: var(--text);
+    }
+
+    .c-dim { color: var(--muted); }
+    .c-acc { color: var(--accent); }
+    .c-ok { color: var(--positive); }
+
+    footer {
+      padding: 36px 0 56px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .foot-links {
+      display: flex;
+      gap: 20px;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+
+    .foot-links a:hover { color: var(--text); }
+
+    @media (max-width: 980px) {
+      .hero-grid, .oss-grid, .cli-grid { grid-template-columns: 1fr; }
+      .figures-grid, .workflow-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .bench-row { grid-template-columns: 1fr; gap: 10px; }
+      .bench-metric { text-align: left; display: flex; align-items: baseline; gap: 12px; }
+    }
+
+    @media (max-width: 600px) {
+      .container { padding: 0 18px; }
+      .hero { padding: 48px 0 44px; }
+      section.block { padding: 56px 0; }
+      .nav-links { display: none; }
+      .figures-grid, .workflow-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container nav">
+      <a class="brand" href="#top">
+        <span class="brand-mark">V8</span>
+        <span>js-v8-turbo-skill</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#benchmarks">Benchmarks</a>
+        <a href="#case-studies">OSS case studies</a>
+        <a href="#workflow">Workflow</a>
+        <a href="#install">Install</a>
+      </nav>
+      <a class="nav-cta" href="https://github.com/deepkolos/js-v8-turbo-skill" target="_blank" rel="noreferrer">GitHub</a>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <div class="eyebrow">Agent skill · v8-natives-perf</div>
+          <h1>Fix V8 JIT deopts before rewriting in Rust.</h1>
+          <p class="hero-lead">
+            A diagnostic and optimization skill for Codex, Claude Code, Cursor, and OpenCode.
+            It inspects V8 hidden classes, elements-kind transitions, and verbose deopt traces,
+            then verifies every win with clean ABBA CPU profiling.
+          </p>
+          <div class="hero-actions">
+            <a class="btn-primary" href="#install">Install skill</a>
+            <a class="btn-secondary" href="#case-studies">Read OSS case studies</a>
+          </div>
+          <div class="install-cmd">
+            <code><span class="prompt">$</span>npx skills add deepkolos/js-v8-turbo-skill</code>
+            <button class="copy-btn" type="button" data-copy="npx skills add deepkolos/js-v8-turbo-skill">Copy</button>
+          </div>
+        </div>
+
+        <div class="video-shell">
+          <div class="video-chrome">
+            <span>intro.mp4 · 1280×720 · 14s</span>
+            <span>clean V8 ABBA</span>
+          </div>
+          <video
+            id="introVideo"
+            autoplay
+            muted
+            loop
+            playsinline
+            controls
+            preload="metadata"
+            poster="assets/intro-poster.png"
+          >
+            <source src="assets/intro.mp4" type="video/mp4" />
+            <source src="assets/intro.webm" type="video/webm" />
+          </video>
+        </div>
+      </div>
+    </section>
+
+    <section class="figures" aria-label="Measured highlights">
+      <div class="container figures-grid">
+        <div class="figure-card">
+          <div class="figure-value positive">2.8× – 28.2×</div>
+          <div class="figure-label">Mobile Android WebView speedups</div>
+          <div class="figure-sub">Matches Rust WASM on 3 of 5 traps</div>
+        </div>
+        <div class="figure-card">
+          <div class="figure-value positive">1.50× – 2.92×</div>
+          <div class="figure-label">eemeli/yaml (316M/wk)</div>
+          <div class="figure-sub">3,413 tests · 0 lint errors</div>
+        </div>
+        <div class="figure-card">
+          <div class="figure-value positive">2.23× – 2.81×</div>
+          <div class="figure-label">fast-xml-parser (104M/wk)</div>
+          <div class="figure-sub">343 specs · 97.2 MB XML verified</div>
+        </div>
+        <div class="figure-card">
+          <div class="figure-value positive">1.49× – 1.92×</div>
+          <div class="figure-label">markdown-it (39.7M/wk)</div>
+          <div class="figure-sub">654 CommonMark + 343 suite green</div>
+        </div>
+      </div>
+    </section>
+
+    <section id="benchmarks" class="block">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">01 / Micro-benchmarks vs Rust WASM</div>
+            <h2>v8.dev JIT pitfalls: Naive JS vs Skill-Opt JS vs Rust WASM</h2>
+            <p class="section-sub">
+              Five algorithms derived from v8.dev engineering posts (elements kinds, fast properties, Maglev/TurboFan).
+              All three variants are verified for exact output parity before clean multi-round timing.
+            </p>
+          </div>
+          <div class="tabs" role="tablist" aria-label="Benchmark platform">
+            <button class="tab-btn" role="tab" aria-selected="true" data-platform="mobile" type="button">Mobile WebView</button>
+            <button class="tab-btn" role="tab" aria-selected="false" data-platform="desktop" type="button">Desktop Node.js</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-bar">
+            <span id="benchEnv">Android 16 · Snapdragon 8 Elite (arm64-v8a) · Android System WebView Chrome/134 · V8 13.4 · 8 rounds × 20 reps</span>
+            <div class="legend">
+              <span class="legend-item"><span class="swatch bar-naive"></span>Naive JS</span>
+              <span class="legend-item"><span class="swatch bar-opt"></span>Skill-Optimized JS</span>
+              <span class="legend-item"><span class="swatch bar-wasm"></span>Rust WASM (-O3 + wasm-opt)</span>
+            </div>
+          </div>
+          <div class="bench-list" id="benchList"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="case-studies" class="block">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">02 / Real-world pure-JS open-source libraries</div>
+            <h2>Production workloads where WASM FFI does not fit</h2>
+            <p class="section-sub">
+              Parsers and serializers that output deeply nested JS object graphs, AST/CST trees, and plugin callbacks
+              cannot easily move across a JS–WASM boundary. Every patch below passes the full upstream test suite.
+            </p>
+          </div>
+        </div>
+
+        <div class="oss-grid">
+          <article class="oss-card">
+            <div class="oss-head">
+              <span class="oss-name">eemeli/yaml</span>
+              <span class="oss-peak">2.92×</span>
+            </div>
+            <div class="oss-meta">316M/wk · commit 528ef30d · 3,413 tests pass</div>
+            <table class="oss-table">
+              <tbody>
+                <tr><td>openapi-stringify</td><td>4.258 → 1.460 ms</td><td>2.92×</td></tr>
+                <tr><td>k8s-parseAll</td><td>2.753 → 1.675 ms</td><td>1.64×</td></tr>
+                <tr><td>lockfile-parse</td><td>6.250 → 3.904 ms</td><td>1.60×</td></tr>
+                <tr><td>ci-workflow-parse</td><td>0.978 → 0.630 ms</td><td>1.55×</td></tr>
+                <tr><td>openapi-parse</td><td>3.828 → 2.552 ms</td><td>1.50×</td></tr>
+              </tbody>
+            </table>
+            <ul class="oss-fixes">
+              <li>Dictionary-mode CST items reduced from 160 to 0</li>
+              <li>Fixed hidden O(N²) duplicate-key scan in resolveBlockMap</li>
+              <li>Skipped wasted full-AST visit() in default stringify</li>
+            </ul>
+            <a class="oss-link" href="https://github.com/deepkolos/js-v8-turbo-skill/tree/main/case-studies/yaml-perf" target="_blank" rel="noreferrer">View patch &amp; report →</a>
+          </article>
+
+          <article class="oss-card">
+            <div class="oss-head">
+              <span class="oss-name">fast-xml-parser</span>
+              <span class="oss-peak">2.81×</span>
+            </div>
+            <div class="oss-meta">104M/wk · v5.12.2 · 343 specs + 97.2 MB XML</div>
+            <table class="oss-table">
+              <tbody>
+                <tr><td>rss-parse-cdata</td><td>3.271 → 1.163 ms</td><td>2.81×</td></tr>
+                <tr><td>soap-parse-ns</td><td>5.634 → 2.005 ms</td><td>2.81×</td></tr>
+                <tr><td>catalog-parse-attrs</td><td>7.085 → 2.790 ms</td><td>2.54×</td></tr>
+                <tr><td>xml-validate</td><td>2.968 → 1.333 ms</td><td>2.23×</td></tr>
+              </tbody>
+            </table>
+            <ul class="oss-fixes">
+              <li>Gated Matcher push/pop/toString when no custom hooks exist</li>
+              <li>Replaced char-by-char text concat with bulk indexOf('&lt;')</li>
+              <li>Single-pass attribute scanner &amp; reused EntityDecoder</li>
+            </ul>
+            <a class="oss-link" href="https://github.com/deepkolos/js-v8-turbo-skill/tree/main/case-studies/fast-xml-parser-perf" target="_blank" rel="noreferrer">View patch &amp; report →</a>
+          </article>
+
+          <article class="oss-card">
+            <div class="oss-head">
+              <span class="oss-name">markdown-it</span>
+              <span class="oss-peak">1.92×</span>
+            </div>
+            <div class="oss-meta">39.7M/wk · v15.2.2 · 654 CM + 343 specs</div>
+            <table class="oss-table">
+              <tbody>
+                <tr><td>gfm-tables</td><td>10.876 → 5.671 ms</td><td>1.92×</td></tr>
+                <tr><td>tech-docs</td><td>3.600 → 2.126 ms</td><td>1.69×</td></tr>
+                <tr><td>commonmark-html-refs</td><td>0.971 → 0.619 ms</td><td>1.57×</td></tr>
+                <tr><td>blog-typogr-linkify</td><td>4.264 → 2.797 ms</td><td>1.52×</td></tr>
+                <tr><td>chat-llm</td><td>2.953 → 1.977 ms</td><td>1.49×</td></tr>
+              </tbody>
+            </table>
+            <ul class="oss-fixes">
+              <li>Eliminated _defineProperty tax in StateInline &amp; StateBlock</li>
+              <li>128-entry ASCII char-code inline rule dispatch table</li>
+              <li>ASCII fast path in normalizeLink &amp; single-pass escapeHtml</li>
+            </ul>
+            <a class="oss-link" href="https://github.com/deepkolos/js-v8-turbo-skill/tree/main/case-studies/markdown-it-perf" target="_blank" rel="noreferrer">View patch &amp; report →</a>
+          </article>
+        </div>
+
+        <div class="applied-card">
+          <div>
+            <h3>Applied in production: <code style="font-family:var(--mono);color:var(--accent)">@deepkolos/three.wasm</code></h3>
+            <p>
+              Also applied to the JS/TS WebGL2 host bridge of <code>@deepkolos/three.wasm</code>, eliminating contagious
+              <code>PACKED_DOUBLE_ELEMENTS → PACKED_ELEMENTS</code> transitions on 964 <code>Matrix4.elements</code> arrays
+              (cutting <code>multiplyMatrices</code> and <code>updateMatrixWorld</code> by 2×) and stabilizing monomorphic draw-item pools.
+            </p>
+          </div>
+          <a class="btn-secondary" href="https://github.com/deepkolos/js-v8-turbo-skill/blob/main/skills/v8-natives-perf/references/v8-patterns.md" target="_blank" rel="noreferrer">Read V8 patterns guide</a>
+        </div>
+      </div>
+    </section>
+
+    <section id="workflow" class="block">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">03 / How the skill works</div>
+            <h2>Four disciplined steps with strict measurement guardrails</h2>
+            <p class="section-sub">
+              Natives flags are used strictly for diagnosis — never for reporting final speedups.
+            </p>
+          </div>
+        </div>
+
+        <div class="workflow-grid">
+          <div class="step-card">
+            <div class="step-num">Step 01</div>
+            <h3>Audit with v8-audit.mjs</h3>
+            <p>Run the bundled Playwright CDP or Node.js auditor with <code>--allow-natives-syntax</code> and <code>--trace-deopt-verbose</code> to collect self-time, object shapes, and grouped deopts.</p>
+          </div>
+          <div class="step-card">
+            <div class="step-num">Step 02</div>
+            <h3>Match V8 anti-patterns</h3>
+            <p>Map audit signals to root causes: dictionary-mode <code>delete</code>, elements-kind contagion, megamorphic ICs (&gt;4 Maps), per-frame closure churn, and OOB array reads.</p>
+          </div>
+          <div class="step-card">
+            <div class="step-num">Step 03</div>
+            <h3>Bisect &amp; refactor</h3>
+            <p>Isolate poisoned feedback vectors with <code>%HaveSameMap</code> / <code>%HasDoubleElements</code> and replace dynamic spreads or mixed loops with monomorphic fast paths.</p>
+          </div>
+          <div class="step-card">
+            <div class="step-num">Step 04</div>
+            <h3>Verify clean ABBA</h3>
+            <p>Rebuild production bundles, run clean ABBA profiling without diagnostic flags, verify byte-for-byte output parity, and pass the full upstream test gate.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="install" class="block" style="border-bottom:none">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">04 / Install &amp; run</div>
+            <h2>Ready for Codex, Claude Code, Cursor, and OpenCode</h2>
+          </div>
+        </div>
+
+        <div class="cli-grid">
+          <div class="code-card">
+            <div class="code-head">
+              <span>Install via skills CLI</span>
+              <button class="copy-btn" type="button" data-copy="npx skills add deepkolos/js-v8-turbo-skill">Copy</button>
+            </div>
+            <pre><span class="c-dim"># Add to current project</span>
+<span class="c-acc">npx</span> skills add deepkolos/js-v8-turbo-skill
+
+<span class="c-dim"># Install globally across agents</span>
+<span class="c-acc">npx</span> skills add deepkolos/js-v8-turbo-skill -g
+
+<span class="c-dim"># Inspect available skills</span>
+<span class="c-acc">npx</span> skills add deepkolos/js-v8-turbo-skill --list</pre>
+          </div>
+
+          <div class="code-card">
+            <div class="code-head">
+              <span>Run bundled V8 auditor</span>
+              <button class="copy-btn" type="button" data-copy="node skills/v8-natives-perf/scripts/v8-audit.mjs --node-entry=./bench.mjs">Copy</button>
+            </div>
+            <pre><span class="c-dim"># Node.js workload (no Playwright required)</span>
+<span class="c-acc">node</span> skills/v8-natives-perf/scripts/v8-audit.mjs \
+  --node-entry=./bench.mjs
+
+<span class="c-dim"># Browser / WebGL workload (Playwright + CDP 50µs)</span>
+<span class="c-acc">node</span> skills/v8-natives-perf/scripts/v8-audit.mjs \
+  --url=http://127.0.0.1:4173/ --focus=render,renderScene</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container foot">
+      <span>MIT License · Maintained by deepkolos</span>
+      <div class="foot-links">
+        <a href="https://github.com/deepkolos/js-v8-turbo-skill" target="_blank" rel="noreferrer">Repository</a>
+        <a href="https://github.com/deepkolos/js-v8-turbo-skill/blob/main/skills/v8-natives-perf/SKILL.md" target="_blank" rel="noreferrer">SKILL.md</a>
+        <a href="https://github.com/deepkolos/js-v8-turbo-skill/tree/main/benchmarks" target="_blank" rel="noreferrer">Benchmarks</a>
+        <a href="https://github.com/deepkolos/js-v8-turbo-skill/tree/main/case-studies" target="_blank" rel="noreferrer">Case studies</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    const BENCH_DATA = {
+      mobile: {
+        env: 'Android 16 · Snapdragon 8 Elite (arm64-v8a) · Android System WebView Chrome/134 · V8 13.4 · 8 balanced rounds × 20 reps',
+        maxMs: 18.5,
+        rows: [
+          { id: 'dict-mode-draw-dispatch', ref: 'v8.dev/blog/fast-properties', href: 'https://v8.dev/blog/fast-properties', naive: 15.713, opt: 0.558, wasm: 0.625, speedup: '28.18×', vs: '1.12× faster JS', win: true },
+          { id: 'megamorphic-shape-ic',    ref: 'v8.dev/blog/fast-properties', href: 'https://v8.dev/blog/fast-properties', naive: 16.368, opt: 0.778, wasm: 0.880, speedup: '21.05×', vs: '1.13× faster JS', win: true },
+          { id: 'int32-smi-hash',          ref: 'v8.dev/blog/maglev',          href: 'https://v8.dev/blog/maglev',          naive: 17.935, opt: 2.360, wasm: 2.358, speedup: '7.60×',  vs: '1.00× WASM parity', win: true },
+          { id: 'elements-kind-mat4',      ref: 'v8.dev/blog/elements-kinds',  href: 'https://v8.dev/blog/elements-kinds',  naive: 8.418,  opt: 1.175, wasm: 0.823, speedup: '7.16×',  vs: '1.43× of WASM', win: false },
+          { id: 'holey-vs-packed-array',   ref: 'v8.dev/blog/elements-kinds',  href: 'https://v8.dev/blog/elements-kinds',  naive: 4.953,  opt: 1.755, wasm: 1.585, speedup: '2.82×',  vs: '1.11× of WASM', win: false },
+        ]
+      },
+      desktop: {
+        env: 'macOS arm64 · Apple M4 Max · Node v22.23.2 · V8 12.4 · 8 balanced rounds × 5 reps (clean V8)',
+        maxMs: 12.5,
+        rows: [
+          { id: 'dict-mode-draw-dispatch', ref: 'v8.dev/blog/fast-properties', href: 'https://v8.dev/blog/fast-properties', naive: 9.167,  opt: 0.383, wasm: 0.389, speedup: '23.96×', vs: '1.02× faster JS', win: true },
+          { id: 'megamorphic-shape-ic',    ref: 'v8.dev/blog/fast-properties', href: 'https://v8.dev/blog/fast-properties', naive: 11.757, opt: 0.785, wasm: 0.574, speedup: '14.98×', vs: '1.37× of WASM', win: false },
+          { id: 'elements-kind-mat4',      ref: 'v8.dev/blog/elements-kinds',  href: 'https://v8.dev/blog/elements-kinds',  naive: 6.348,  opt: 0.906, wasm: 0.459, speedup: '7.01×',  vs: '1.97× of WASM', win: false },
+          { id: 'holey-vs-packed-array',   ref: 'v8.dev/blog/elements-kinds',  href: 'https://v8.dev/blog/elements-kinds',  naive: 3.740,  opt: 1.285, wasm: 1.031, speedup: '2.91×',  vs: '1.25× of WASM', win: false },
+          { id: 'int32-smi-hash',          ref: 'v8.dev/blog/maglev',          href: 'https://v8.dev/blog/maglev',          naive: 6.569,  opt: 2.484, wasm: 2.509, speedup: '2.64×',  vs: '1.01× faster JS', win: true },
+        ]
+      }
+    };
+
+    const benchList = document.getElementById('benchList');
+    const benchEnv = document.getElementById('benchEnv');
+
+    function renderBench(key) {
+      const d = BENCH_DATA[key];
+      benchEnv.textContent = d.env;
+      benchList.innerHTML = d.rows.map((r) => {
+        const wN = Math.max(2, (r.naive / d.maxMs) * 100).toFixed(2);
+        const wO = Math.max(2, (r.opt / d.maxMs) * 100).toFixed(2);
+        const wW = Math.max(2, (r.wasm / d.maxMs) * 100).toFixed(2);
+        return `
+          <div class="bench-row">
+            <div>
+              <div class="bench-name">${r.id}</div>
+              <div class="bench-ref"><a href="${r.href}" target="_blank" rel="noreferrer">${r.ref}</a></div>
+            </div>
+            <div class="bars">
+              <div class="bar-line"><div class="bar-track"><div class="bar-fill bar-naive" style="width:${wN}%"></div></div><span class="bar-ms">${r.naive.toFixed(3)} ms</span></div>
+              <div class="bar-line"><div class="bar-track"><div class="bar-fill bar-opt" style="width:${wO}%"></div></div><span class="bar-ms" style="color:var(--text)">${r.opt.toFixed(3)} ms</span></div>
+              <div class="bar-line"><div class="bar-track"><div class="bar-fill bar-wasm" style="width:${wW}%"></div></div><span class="bar-ms">${r.wasm.toFixed(3)} ms</span></div>
+            </div>
+            <div class="bench-metric">
+              <div class="bench-speedup">${r.speedup}</div>
+              <div class="bench-vs${r.win ? ' win' : ''}">${r.vs}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach((b) => b.setAttribute('aria-selected', 'false'));
+        btn.setAttribute('aria-selected', 'true');
+        renderBench(btn.dataset.platform);
+      });
+    });
+
+    renderBench('mobile');
+
+    // Copy buttons
+    document.querySelectorAll('[data-copy]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(btn.dataset.copy);
+          const orig = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = orig; }, 1400);
+        } catch {}
+      });
+    });
+
+    // Video play/pause toggle
+    const video = document.getElementById('introVideo');
+    const toggle = document.getElementById('videoToggle');
+    if (video && toggle) {
+      toggle.addEventListener('click', () => {
+        if (video.paused) { video.play(); toggle.textContent = 'Pause'; }
+        else { video.pause(); toggle.textContent = 'Play'; }
+      });
+      video.addEventListener('play', () => { toggle.textContent = 'Pause'; });
+      video.addEventListener('pause', () => { toggle.textContent = 'Play'; });
+    }
+  </script>
+</body>
+</html>
