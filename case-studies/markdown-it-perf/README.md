@@ -1,4 +1,4 @@
-# Real-World Case Study: Optimizing `markdown-it` (~39.7M npm downloads/week)
+# Case Study: Optimizing `markdown-it`
 
 Applying the [`v8-natives-perf`](../../skills/v8-natives-perf/SKILL.md) skill workflow to [`markdown-it/markdown-it`](https://github.com/markdown-it/markdown-it) (`v15.2.2`, commit `afc279eb`), the de-facto standard pluggable CommonMark + GFM Markdown parser & HTML renderer in JavaScript. Because `markdown-it` is built around mutable JS `StateBlock`/`StateInline`/`Token` streams, extensible `Ruler` plugin chains, and custom JS renderer rules, it is **poorly suited for a WebAssembly rewrite** — yet responds strongly to V8 JIT optimization.
 

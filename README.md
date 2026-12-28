@@ -8,22 +8,14 @@ Applied to [`@deepkolos/three.wasm`](https://github.com/deepkolos/three.wasm) (W
 
 ## Installation
 
-Install with the [`skills`](https://github.com/vercel-labs/skills) CLI (compatible with Codex, Claude Code, Cursor, OpenCode, and other Agent Skills clients):
-
 ```bash
 npx skills add deepkolos/js-v8-turbo-skill
 ```
 
-Install globally across agents:
+Or paste this prompt to your coding agent (Codex, Claude Code, Cursor, OpenCode):
 
-```bash
-npx skills add deepkolos/js-v8-turbo-skill -g
-```
-
-List available skills in this repository:
-
-```bash
-npx skills add deepkolos/js-v8-turbo-skill --list
+```text
+Install the v8-natives-perf skill from https://github.com/deepkolos/js-v8-turbo-skill
 ```
 
 ## Included Skills
@@ -68,7 +60,7 @@ node benchmarks/run-bench.mjs --diagnose
 
 ## Real-World OSS Case Studies
 
-### 1. `eemeli/yaml` (~316M npm downloads/week)
+### 1. `eemeli/yaml`
 
 Applied `v8-natives-perf` to [`eemeli/yaml`](https://github.com/eemeli/yaml) (`528ef30d`), a CPU-intensive pure-JS YAML 1.2 parser/serializer whose JS object graph / AST / custom Schema hook architecture makes a WASM rewrite impractical. All **3,413 upstream tests** (including YAML 1.2 Test Suite & JSONTestSuite) and `eslint` pass with **0 errors / 0 warnings**.
 
@@ -84,7 +76,7 @@ Measured on **Node v22.23.2 (V8 12.4) / Apple M4 Max** (clean V8, 10 ABBA rounds
 
 Full diagnostic breakdown, reproducible benchmark harness, and unified patch: [`case-studies/yaml-perf/README.md`](case-studies/yaml-perf/README.md).
 
-### 2. `fast-xml-parser` (~104M npm downloads/week)
+### 2. `fast-xml-parser`
 
 Applied `v8-natives-perf` to [`NaturalIntelligence/fast-xml-parser`](https://github.com/NaturalIntelligence/fast-xml-parser) (`v5.12.2`, `dc321739`), a pure-JS XML parser and validator that directly builds nested JS object graphs with custom hooks, path matchers, and entity decoders. Full TypeScript check, Webpack bundle build, and Jasmine specs (**343 specs**, including the 97.2 MB `large.xml` validation spec) pass with zero functional regressions.
 
@@ -99,7 +91,7 @@ Measured on **Node v22.23.2 (V8 12.4) / Apple M4 Max** (clean V8, 10 ABBA rounds
 
 Full diagnostic breakdown, reproducible benchmark harness, and unified patch: [`case-studies/fast-xml-parser-perf/README.md`](case-studies/fast-xml-parser-perf/README.md).
 
-### 3. `markdown-it` (~39.7M npm downloads/week)
+### 3. `markdown-it`
 
 Applied `v8-natives-perf` to [`markdown-it/markdown-it`](https://github.com/markdown-it/markdown-it) (`v15.2.2`, `afc279eb`), the pluggable CommonMark + GFM Markdown parser & HTML renderer whose mutable token streams, `Ruler` plugin chains, and custom renderer rules make a WASM rewrite impractical. Full upstream `npm test` (`eslint`, 4 Vite/Rolldown bundles, strict `tsc`, all **654 CommonMark 0.31.2 spec tests**, **343 markdown-it tests** including pathological speed tests) passes with **0 errors / 0 warnings**.
 

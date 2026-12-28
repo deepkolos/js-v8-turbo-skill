@@ -1,4 +1,4 @@
-# Real-World Case Study: Optimizing `fast-xml-parser` (~104M npm downloads/week)
+# Case Study: Optimizing `fast-xml-parser`
 
 Applying the [`v8-natives-perf`](../../skills/v8-natives-perf/SKILL.md) skill workflow to [`NaturalIntelligence/fast-xml-parser`](https://github.com/NaturalIntelligence/fast-xml-parser) (`v5.12.2`, commit `dc321739`), a CPU-intensive pure-JS XML parser and validator that is **poorly suited for a WebAssembly rewrite** because it directly constructs nested JS object trees with user-configurable attribute/tag processors, `updateTag`, `isArray`, path-expression matchers, and custom entity decoders.
 

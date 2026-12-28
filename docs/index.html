@@ -837,17 +837,17 @@
         </div>
         <div class="figure-card">
           <div class="figure-value positive">1.50× – 2.92×</div>
-          <div class="figure-label">eemeli/yaml (316M/wk)</div>
+          <div class="figure-label">eemeli/yaml</div>
           <div class="figure-sub">3,413 tests · 0 lint errors</div>
         </div>
         <div class="figure-card">
           <div class="figure-value positive">2.23× – 2.81×</div>
-          <div class="figure-label">fast-xml-parser (104M/wk)</div>
+          <div class="figure-label">fast-xml-parser</div>
           <div class="figure-sub">343 specs · 97.2 MB XML verified</div>
         </div>
         <div class="figure-card">
           <div class="figure-value positive">1.49× – 1.92×</div>
-          <div class="figure-label">markdown-it (39.7M/wk)</div>
+          <div class="figure-label">markdown-it</div>
           <div class="figure-sub">654 CommonMark + 343 suite green</div>
         </div>
       </div>
@@ -903,7 +903,7 @@
               <span class="oss-name">eemeli/yaml</span>
               <span class="oss-peak">2.92×</span>
             </div>
-            <div class="oss-meta">316M/wk · commit 528ef30d · 3,413 tests pass</div>
+            <div class="oss-meta">commit 528ef30d · 3,413 tests pass</div>
             <table class="oss-table">
               <tbody>
                 <tr><td>openapi-stringify</td><td>4.258 → 1.460 ms</td><td>2.92×</td></tr>
@@ -926,7 +926,7 @@
               <span class="oss-name">fast-xml-parser</span>
               <span class="oss-peak">2.81×</span>
             </div>
-            <div class="oss-meta">104M/wk · v5.12.2 · 343 specs + 97.2 MB XML</div>
+            <div class="oss-meta">v5.12.2 · 343 specs + 97.2 MB XML</div>
             <table class="oss-table">
               <tbody>
                 <tr><td>rss-parse-cdata</td><td>3.271 → 1.163 ms</td><td>2.81×</td></tr>
@@ -948,7 +948,7 @@
               <span class="oss-name">markdown-it</span>
               <span class="oss-peak">1.92×</span>
             </div>
-            <div class="oss-meta">39.7M/wk · v15.2.2 · 654 CM + 343 specs</div>
+            <div class="oss-meta">v15.2.2 · 654 CommonMark + 343 specs</div>
             <table class="oss-table">
               <tbody>
                 <tr><td>gfm-tables</td><td>10.876 → 5.671 ms</td><td>1.92×</td></tr>
@@ -1022,7 +1022,7 @@
       <div class="container">
         <div class="section-head">
           <div>
-            <div class="eyebrow">04 / Install &amp; run</div>
+            <div class="eyebrow">04 / Install</div>
             <h2>Ready for Codex, Claude Code, Cursor, and OpenCode</h2>
           </div>
         </div>
@@ -1030,31 +1030,18 @@
         <div class="cli-grid">
           <div class="code-card">
             <div class="code-head">
-              <span>Install via skills CLI</span>
+              <span>CLI install</span>
               <button class="copy-btn" type="button" data-copy="npx skills add deepkolos/js-v8-turbo-skill">Copy</button>
             </div>
-            <pre><span class="c-dim"># Add to current project</span>
-<span class="c-acc">npx</span> skills add deepkolos/js-v8-turbo-skill
-
-<span class="c-dim"># Install globally across agents</span>
-<span class="c-acc">npx</span> skills add deepkolos/js-v8-turbo-skill -g
-
-<span class="c-dim"># Inspect available skills</span>
-<span class="c-acc">npx</span> skills add deepkolos/js-v8-turbo-skill --list</pre>
+            <pre><span class="c-acc">npx</span> skills add deepkolos/js-v8-turbo-skill</pre>
           </div>
 
           <div class="code-card">
             <div class="code-head">
-              <span>Run bundled V8 auditor</span>
-              <button class="copy-btn" type="button" data-copy="node skills/v8-natives-perf/scripts/v8-audit.mjs --node-entry=./bench.mjs">Copy</button>
+              <span>Agent install prompt</span>
+              <button class="copy-btn" type="button" data-copy="Install the v8-natives-perf skill from https://github.com/deepkolos/js-v8-turbo-skill">Copy prompt</button>
             </div>
-            <pre><span class="c-dim"># Node.js workload (no Playwright required)</span>
-<span class="c-acc">node</span> skills/v8-natives-perf/scripts/v8-audit.mjs \
-  --node-entry=./bench.mjs
-
-<span class="c-dim"># Browser / WebGL workload (Playwright + CDP 50µs)</span>
-<span class="c-acc">node</span> skills/v8-natives-perf/scripts/v8-audit.mjs \
-  --url=http://127.0.0.1:4173/ --focus=render,renderScene</pre>
+            <pre>Install the v8-natives-perf skill from https://github.com/deepkolos/js-v8-turbo-skill</pre>
           </div>
         </div>
       </div>

@@ -1,4 +1,4 @@
-# Real-World Case Study: Optimizing `eemeli/yaml` (~316M npm downloads/week)
+# Case Study: Optimizing `eemeli/yaml`
 
 Applying the [`v8-natives-perf`](../../skills/v8-natives-perf/SKILL.md) skill workflow to [`eemeli/yaml`](https://github.com/eemeli/yaml) (commit `528ef30d`, `3.0.0-2`), a widely used, CPU-intensive pure-JS YAML 1.2 parser & serializer that is **poorly suited for a WebAssembly rewrite** because its inputs/outputs are deeply nested JS object graphs, AST/CST nodes, custom JS Schema/Tag hooks, revivers, and replacers.
 
