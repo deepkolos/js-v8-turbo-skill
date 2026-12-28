@@ -398,7 +398,7 @@ function drawScene3(t, alpha) {
 
   ctx.fillStyle = TEXT;
   ctx.font = '500 32px ' + SANS;
-  ctx.fillText('Production JS parsers & serializers where WASM FFI does not fit', 56, 144 + (1 - headerP) * 12);
+  ctx.fillText('Benchmark case studies on JS parsers where WASM FFI does not fit', 56, 144 + (1 - headerP) * 12);
 
   const libs = [
     {

@@ -889,10 +889,10 @@
         <div class="section-head">
           <div>
             <div class="eyebrow">02 / Real-world pure-JS open-source libraries</div>
-            <h2>Production workloads where WASM FFI does not fit</h2>
+            <h2>Benchmark case studies where WASM FFI does not fit</h2>
             <p class="section-sub">
-              Parsers and serializers that output deeply nested JS object graphs, AST/CST trees, and plugin callbacks
-              cannot easily move across a JS–WASM boundary. Every patch below passes the full upstream test suite.
+              Reproducible optimization case studies on parsers and serializers whose nested JS object graphs, AST/CST trees,
+              and plugin callbacks make WASM FFI impractical. Each local patch passes the full upstream test suite.
             </p>
           </div>
         </div>
@@ -969,9 +969,9 @@
 
         <div class="applied-card">
           <div>
-            <h3>Applied in production: <code style="font-family:var(--mono);color:var(--accent)">@deepkolos/three.wasm</code></h3>
+            <h3>Applied in <code style="font-family:var(--mono);color:var(--accent)">@deepkolos/three.wasm</code></h3>
             <p>
-              Also applied to the JS/TS WebGL2 host bridge of <code>@deepkolos/three.wasm</code>, eliminating contagious
+              Used directly in the JS/TS WebGL2 host bridge of <code>@deepkolos/three.wasm</code>, eliminating contagious
               <code>PACKED_DOUBLE_ELEMENTS → PACKED_ELEMENTS</code> transitions on 964 <code>Matrix4.elements</code> arrays
               (cutting <code>multiplyMatrices</code> and <code>updateMatrixWorld</code> by 2×) and stabilizing monomorphic draw-item pools.
             </p>

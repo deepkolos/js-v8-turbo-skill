@@ -2,7 +2,7 @@
 
 Agent skill for diagnosing and optimizing JavaScript/TypeScript hot paths in Chromium, Android WebView, and Node.js V8 using `--allow-natives-syntax`, `--trace-deopt-verbose`, and CDP V8 CPU Profiler.
 
-Applied in production to [`@deepkolos/three.wasm`](https://github.com/deepkolos/three.wasm) (WebGL2/WASM Three.js renderer host bridge) as well as real-world pure-JS libraries (`eemeli/yaml`, `fast-xml-parser`, `markdown-it`).
+Applied to [`@deepkolos/three.wasm`](https://github.com/deepkolos/three.wasm) (WebGL2/WASM Three.js renderer host bridge), and evaluated via reproducible patch case studies on pure-JS libraries (`eemeli/yaml`, `fast-xml-parser`, `markdown-it`).
 
 **[Project Homepage & Intro Video (GitHub Pages)](https://deepkolos.github.io/js-v8-turbo-skill/)**
 
