@@ -35,6 +35,35 @@
       color: var(--text);
       font-family: var(--sans);
       -webkit-font-smoothing: antialiased;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(238, 240, 245, 0.18) transparent;
+    }
+
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: rgba(238, 240, 245, 0.18) transparent;
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: rgba(238, 240, 245, 0.18);
+      border-radius: 999px;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(238, 240, 245, 0.34);
+    }
+
+    ::-webkit-scrollbar-corner {
+      background: transparent;
     }
 
     body {
@@ -261,12 +290,12 @@
       color: var(--text);
       overflow-x: auto;
       white-space: nowrap;
-      scrollbar-width: none;
-      -ms-overflow-style: none;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(238, 240, 245, 0.16) transparent;
     }
 
     .install-cmd code::-webkit-scrollbar {
-      display: none;
+      height: 4px;
     }
 
     .install-cmd .prompt { color: var(--muted); margin-right: 8px; user-select: none; }
@@ -740,8 +769,6 @@
       font-size: 12.5px;
       line-height: 1.6;
       color: var(--text);
-      scrollbar-width: thin;
-      scrollbar-color: rgba(238, 240, 245, 0.2) transparent;
     }
 
     .c-acc { color: var(--accent); }
