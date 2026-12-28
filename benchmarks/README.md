@@ -3,7 +3,7 @@
 Reproducible evaluation suite comparing three strictly equivalent implementations of the same algorithms (verified for exact / floating-point parity before timing):
 
 1. **Naive JS** — Idiomatic JS that falls into a classic V8 JIT trap documented on [v8.dev/blog](https://v8.dev/blog).
-2. **Skill-Optimized JS** — The same JS logic refactored using the rules and V8 natives diagnostics from [`skills/v8-natives-perf`](../skills/v8-natives-perf/SKILL.md).
+2. **Skill-Optimized JS** — The same JS logic refactored using the rules and V8 natives diagnostics from [`skills/js-v8-turbo`](../skills/js-v8-turbo/SKILL.md).
 3. **Rust WASM** — The exact same algorithm written in Rust (`wasm32-unknown-unknown`, `opt-level = 3`, `lto = true`, post-processed with `wasm-opt -O3`).
 
 ## Benchmark Cases & `v8.dev` References
@@ -64,7 +64,7 @@ node benchmarks/run-bench.mjs
 node benchmarks/run-bench.mjs --diagnose
 
 # Audit the benchmark suite itself with the bundled skill script
-node skills/v8-natives-perf/scripts/v8-audit.mjs \
+node skills/js-v8-turbo/scripts/v8-audit.mjs \
   --node-entry=benchmarks/run-bench.mjs \
   --deopt-filter="naive|step|mix|mat4|bench|buildCase" \
   -- --rounds=2 --warmup=2 --reps=2

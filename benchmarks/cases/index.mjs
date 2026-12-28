@@ -3,7 +3,7 @@
  *
  * Each case defines three strictly equivalent implementations producing identical outputs:
  *   1. naive     — Idiomatic JS that triggers a classic V8 JIT trap (documented on v8.dev/blog)
- *   2. optimized — The same JS logic refactored using `v8-natives-perf` skill rules
+ *   2. optimized — The same JS logic refactored using `js-v8-turbo` skill rules
  *   3. wasm      — Rust compiled to WebAssembly (`wasm32-unknown-unknown`, `-O3` + `wasm-opt -O3`)
  *
  * Each case also exposes an optional `inspectNatives()` callback used in `--diagnose` mode

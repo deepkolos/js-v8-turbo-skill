@@ -17,14 +17,14 @@ npx skills add deepkolos/js-v8-turbo-skill
 Or paste this prompt to your coding agent (Codex, Claude Code, Cursor, OpenCode):
 
 ```text
-Install the v8-natives-perf skill from https://github.com/deepkolos/js-v8-turbo-skill
+Install the js-v8-turbo skill from https://github.com/deepkolos/js-v8-turbo-skill
 ```
 
 ## Included Skills
 
 | Skill | Path | Description |
 | :--- | :--- | :--- |
-| `v8-natives-perf` | `skills/v8-natives-perf` | Diagnose V8 hidden-class / elements-kind transitions (`PACKED_DOUBLE_ELEMENTS -> PACKED_ELEMENTS`), megamorphic inline caches, eager deopts, and per-frame GC churn in browser/WebGL/WASM host bridges and Node.js workloads. |
+| `js-v8-turbo` | `skills/js-v8-turbo` | Diagnose V8 hidden-class / elements-kind transitions (`PACKED_DOUBLE_ELEMENTS -> PACKED_ELEMENTS`), megamorphic inline caches, eager deopts, and per-frame GC churn in browser/WebGL/WASM host bridges and Node.js workloads. |
 
 ## Benchmarks: Naive JS vs Skill-Optimized JS vs Rust WASM
 
@@ -64,7 +64,7 @@ node benchmarks/run-bench.mjs --diagnose
 
 ### 1. `eemeli/yaml`
 
-Evaluated `v8-natives-perf` on [`eemeli/yaml`](https://github.com/eemeli/yaml) (`528ef30d`), a CPU-intensive pure-JS YAML 1.2 parser/serializer whose JS object graph / AST / custom Schema hook architecture makes a WASM rewrite impractical. All **3,413 upstream tests** (including YAML 1.2 Test Suite & JSONTestSuite) and `eslint` pass with **0 errors / 0 warnings**.
+Evaluated `js-v8-turbo` on [`eemeli/yaml`](https://github.com/eemeli/yaml) (`528ef30d`), a CPU-intensive pure-JS YAML 1.2 parser/serializer whose JS object graph / AST / custom Schema hook architecture makes a WASM rewrite impractical. All **3,413 upstream tests** (including YAML 1.2 Test Suite & JSONTestSuite) and `eslint` pass with **0 errors / 0 warnings**.
 
 Measured on **Node v22.23.2 (V8 12.4) / Apple M4 Max** (clean V8, 10 ABBA rounds, median `ms/call`):
 
@@ -80,7 +80,7 @@ Full diagnostic breakdown, reproducible benchmark harness, and unified patch: [`
 
 ### 2. `fast-xml-parser`
 
-Evaluated `v8-natives-perf` on [`NaturalIntelligence/fast-xml-parser`](https://github.com/NaturalIntelligence/fast-xml-parser) (`v5.12.2`, `dc321739`), a pure-JS XML parser and validator that directly builds nested JS object graphs with custom hooks, path matchers, and entity decoders. Full TypeScript check, Webpack bundle build, and Jasmine specs (**343 specs**, including the 97.2 MB `large.xml` validation spec) pass with zero functional regressions.
+Evaluated `js-v8-turbo` on [`NaturalIntelligence/fast-xml-parser`](https://github.com/NaturalIntelligence/fast-xml-parser) (`v5.12.2`, `dc321739`), a pure-JS XML parser and validator that directly builds nested JS object graphs with custom hooks, path matchers, and entity decoders. Full TypeScript check, Webpack bundle build, and Jasmine specs (**343 specs**, including the 97.2 MB `large.xml` validation spec) pass with zero functional regressions.
 
 Measured on **Node v22.23.2 (V8 12.4) / Apple M4 Max** (clean V8, 10 ABBA rounds, median `ms/call`):
 
@@ -95,7 +95,7 @@ Full diagnostic breakdown, reproducible benchmark harness, and unified patch: [`
 
 ### 3. `markdown-it`
 
-Evaluated `v8-natives-perf` on [`markdown-it/markdown-it`](https://github.com/markdown-it/markdown-it) (`v15.2.2`, `afc279eb`), the pluggable CommonMark + GFM Markdown parser & HTML renderer whose mutable token streams, `Ruler` plugin chains, and custom renderer rules make a WASM rewrite impractical. Full upstream `npm test` (`eslint`, 4 Vite/Rolldown bundles, strict `tsc`, all **654 CommonMark 0.31.2 spec tests**, **343 markdown-it tests** including pathological speed tests) passes with **0 errors / 0 warnings**.
+Evaluated `js-v8-turbo` on [`markdown-it/markdown-it`](https://github.com/markdown-it/markdown-it) (`v15.2.2`, `afc279eb`), the pluggable CommonMark + GFM Markdown parser & HTML renderer whose mutable token streams, `Ruler` plugin chains, and custom renderer rules make a WASM rewrite impractical. Full upstream `npm test` (`eslint`, 4 Vite/Rolldown bundles, strict `tsc`, all **654 CommonMark 0.31.2 spec tests**, **343 markdown-it tests** including pathological speed tests) passes with **0 errors / 0 warnings**.
 
 Measured on **Node v22.23.2 (V8 12.4) / Apple M4 Max** (clean V8, 10 ABBA rounds, median `ms/call`):
 
@@ -114,7 +114,7 @@ Full diagnostic breakdown, reproducible benchmark harness, and unified patch: [`
 ### Browser / WebGL Audit (Playwright + CDP Profiler)
 
 ```bash
-node skills/v8-natives-perf/scripts/v8-audit.mjs \
+node skills/js-v8-turbo/scripts/v8-audit.mjs \
   --url=http://127.0.0.1:4173/ \
   --warm-ms=3000 \
   --window-ms=3000 \
@@ -124,7 +124,7 @@ node skills/v8-natives-perf/scripts/v8-audit.mjs \
 ### Node.js Audit (No Playwright Required)
 
 ```bash
-node skills/v8-natives-perf/scripts/v8-audit.mjs \
+node skills/js-v8-turbo/scripts/v8-audit.mjs \
   --node-entry=./bench.mjs
 ```
 

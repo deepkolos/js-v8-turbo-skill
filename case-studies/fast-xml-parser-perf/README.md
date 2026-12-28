@@ -1,6 +1,6 @@
 # Case Study: Optimizing `fast-xml-parser`
 
-Applying the [`v8-natives-perf`](../../skills/v8-natives-perf/SKILL.md) skill workflow to [`NaturalIntelligence/fast-xml-parser`](https://github.com/NaturalIntelligence/fast-xml-parser) (`v5.12.2`, commit `dc321739`), a CPU-intensive pure-JS XML parser and validator that is **poorly suited for a WebAssembly rewrite** because it directly constructs nested JS object trees with user-configurable attribute/tag processors, `updateTag`, `isArray`, path-expression matchers, and custom entity decoders.
+Applying the [`js-v8-turbo`](../../skills/js-v8-turbo/SKILL.md) skill workflow to [`NaturalIntelligence/fast-xml-parser`](https://github.com/NaturalIntelligence/fast-xml-parser) (`v5.12.2`, commit `dc321739`), a CPU-intensive pure-JS XML parser and validator that is **poorly suited for a WebAssembly rewrite** because it directly constructs nested JS object trees with user-configurable attribute/tag processors, `updateTag`, `isArray`, path-expression matchers, and custom entity decoders.
 
 > Note: `XMLBuilder` in v5.12.2 is re-exported directly from the external `fast-xml-builder` dependency (`src/xmlbuilder/json2xml.js`), so the optimization scope covers `fast-xml-parser`'s own parser (`XMLParser` / `OrderedObjParser` / `node2json` / `xmlNode`) and validator (`XMLValidator`) code.
 

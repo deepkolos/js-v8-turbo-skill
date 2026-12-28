@@ -1,5 +1,5 @@
 ---
-name: v8-natives-perf
+name: js-v8-turbo
 description: Diagnose and optimize JavaScript/TypeScript hot paths in Chromium, Android WebView, or Node.js V8 using `--allow-natives-syntax`, `--trace-deopt-verbose`, and CDP V8 CPU Profiler. Use when investigating JS CPU regressions, unexpected math/parser slowdowns, V8 hidden-class / elements-kind transitions, transpiled `_defineProperty` constructor overhead, megamorphic inline caches, eager deopts, or per-frame GC churn in browser/WebGL/WASM host bridges or Node.js workloads.
 ---
 
@@ -29,20 +29,20 @@ Run the bundled audit script against a local HTTP URL (browser/Playwright mode) 
 
 ```bash
 # Browser / WebGL workload (requires playwright or @playwright/test resolvable from cwd or NODE_PATH)
-node skills/v8-natives-perf/scripts/v8-audit.mjs \
+node skills/js-v8-turbo/scripts/v8-audit.mjs \
   --url=http://127.0.0.1:4173/ \
   --warm-ms=3000 \
   --window-ms=3000 \
   --focus=render,renderScene,update
 
 # Multiple pages from the same origin
-node skills/v8-natives-perf/scripts/v8-audit.mjs \
+node skills/js-v8-turbo/scripts/v8-audit.mjs \
   --origin=http://127.0.0.1:4173 \
   --paths=/case-a/,/case-b/ \
   --focus=render,renderScene,executeWasmFastBatch
 
 # Node.js workload (no Playwright required)
-node skills/v8-natives-perf/scripts/v8-audit.mjs \
+node skills/js-v8-turbo/scripts/v8-audit.mjs \
   --node-entry=./bench.mjs \
   --deopt-filter="render|Matrix|Batch|Uniform|Parse|Encode"
 ```

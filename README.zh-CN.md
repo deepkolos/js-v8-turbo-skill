@@ -17,14 +17,14 @@ npx skills add deepkolos/js-v8-turbo-skill
 或直接将以下提示词复制给你的 Coding Agent（Codex、Claude Code、Cursor、OpenCode）：
 
 ```text
-请从 https://github.com/deepkolos/js-v8-turbo-skill 安装 v8-natives-perf skill
+请从 https://github.com/deepkolos/js-v8-turbo-skill 安装 js-v8-turbo skill
 ```
 
 ## 包含的 Skill
 
 | Skill | 路径 | 说明 |
 | :--- | :--- | :--- |
-| `v8-natives-perf` | `skills/v8-natives-perf` | 诊断并修复浏览器 / WebGL / WASM 宿主桥接与 Node.js 热路径中的 V8 隐藏类与元素类型退化（`PACKED_DOUBLE_ELEMENTS -> PACKED_ELEMENTS`）、多态/超态内联缓存（Megamorphic IC）、eager deopt 与每帧 GC 抖动。 |
+| `js-v8-turbo` | `skills/js-v8-turbo` | 诊断并修复浏览器 / WebGL / WASM 宿主桥接与 Node.js 热路径中的 V8 隐藏类与元素类型退化（`PACKED_DOUBLE_ELEMENTS -> PACKED_ELEMENTS`）、多态/超态内联缓存（Megamorphic IC）、eager deopt 与每帧 GC 抖动。 |
 
 ## 性能对比：Naive JS vs Skill 优化版 JS vs Rust WASM
 
@@ -66,7 +66,7 @@ node benchmarks/run-bench.mjs --diagnose
 
 ### 1. `eemeli/yaml`
 
-在 [`eemeli/yaml`](https://github.com/eemeli/yaml)（`528ef30d`）上验证 `v8-natives-perf`，**3,413 项上游单测**（含 YAML 1.2 Test Suite 与 JSONTestSuite）及 `eslint` 全部通过（**0 error / 0 warning**）。
+在 [`eemeli/yaml`](https://github.com/eemeli/yaml)（`528ef30d`）上验证 `js-v8-turbo`，**3,413 项上游单测**（含 YAML 1.2 Test Suite 与 JSONTestSuite）及 `eslint` 全部通过（**0 error / 0 warning**）。
 
 测试环境：**Node v22.23.2（V8 12.4）/ Apple M4 Max**（纯净 V8，10 轮 ABBA，中位数 `ms/call`）：
 
@@ -82,7 +82,7 @@ node benchmarks/run-bench.mjs --diagnose
 
 ### 2. `fast-xml-parser`
 
-在 [`NaturalIntelligence/fast-xml-parser`](https://github.com/NaturalIntelligence/fast-xml-parser)（`v5.12.2`，`dc321739`）上验证 `v8-natives-perf`，TypeScript 类型检查、Webpack 构建与 Jasmine 测试（**343 specs**，含 97.2 MB `large.xml` 校验）全部通过，零功能回归。
+在 [`NaturalIntelligence/fast-xml-parser`](https://github.com/NaturalIntelligence/fast-xml-parser)（`v5.12.2`，`dc321739`）上验证 `js-v8-turbo`，TypeScript 类型检查、Webpack 构建与 Jasmine 测试（**343 specs**，含 97.2 MB `large.xml` 校验）全部通过，零功能回归。
 
 测试环境：**Node v22.23.2（V8 12.4）/ Apple M4 Max**（纯净 V8，10 轮 ABBA，中位数 `ms/call`）：
 
@@ -97,7 +97,7 @@ node benchmarks/run-bench.mjs --diagnose
 
 ### 3. `markdown-it`
 
-在 [`markdown-it/markdown-it`](https://github.com/markdown-it/markdown-it)（`v15.2.2`，`afc279eb`）上验证 `v8-natives-perf`，上游完整 `npm test`（`eslint`、4 份 Vite/Rolldown 产物、严格 `tsc`、全部 **654 项 CommonMark 0.31.2 规范测试**、**343 项 markdown-it 测试**含病态输入压力测试）全绿，**0 error / 0 warning**。
+在 [`markdown-it/markdown-it`](https://github.com/markdown-it/markdown-it)（`v15.2.2`，`afc279eb`）上验证 `js-v8-turbo`，上游完整 `npm test`（`eslint`、4 份 Vite/Rolldown 产物、严格 `tsc`、全部 **654 项 CommonMark 0.31.2 规范测试**、**343 项 markdown-it 测试**含病态输入压力测试）全绿，**0 error / 0 warning**。
 
 测试环境：**Node v22.23.2（V8 12.4）/ Apple M4 Max**（纯净 V8，10 轮 ABBA，中位数 `ms/call`）：
 
@@ -116,7 +116,7 @@ node benchmarks/run-bench.mjs --diagnose
 ### 浏览器 / WebGL 审计（Playwright + CDP Profiler）
 
 ```bash
-node skills/v8-natives-perf/scripts/v8-audit.mjs \
+node skills/js-v8-turbo/scripts/v8-audit.mjs \
   --url=http://127.0.0.1:4173/ \
   --warm-ms=3000 \
   --window-ms=3000 \
@@ -126,7 +126,7 @@ node skills/v8-natives-perf/scripts/v8-audit.mjs \
 ### Node.js 审计（无需 Playwright）
 
 ```bash
-node skills/v8-natives-perf/scripts/v8-audit.mjs \
+node skills/js-v8-turbo/scripts/v8-audit.mjs \
   --node-entry=./bench.mjs
 ```
 

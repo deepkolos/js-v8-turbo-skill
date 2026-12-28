@@ -1,4 +1,0 @@
-interface:
-  display_name: "V8 Natives Perf"
-  short_description: "Diagnose and fix V8 JIT deopts, elements-kind transitions, and megamorphic ICs."
-  default_prompt: "Use $v8-natives-perf to audit V8 deopts, hidden-class/elements-kind regressions, and CPU hot paths in this JS/TS workload."

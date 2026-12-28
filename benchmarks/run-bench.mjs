@@ -2,7 +2,7 @@
 /**
  * Clean ABBA Benchmark Runner: Naive JS vs Skill-Optimized JS vs Rust WASM
  *
- * Follows the `v8-natives-perf` guardrails:
+ * Follows the `js-v8-turbo` guardrails:
  *   - Default mode runs CLEAN V8 (no `--allow-natives-syntax` or `--trace-deopt`)
  *     using randomized/balanced ABBA-style rounds after warmup.
  *   - `--diagnose` spawns a separate child process WITH `--allow-natives-syntax`

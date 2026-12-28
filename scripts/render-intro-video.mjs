@@ -131,7 +131,7 @@ function drawTopBar(t, stepLabel) {
 
   ctx.fillStyle = TEXT;
   ctx.font = '500 14px ' + SANS;
-  ctx.fillText('v8-natives-perf', 68, 31);
+  ctx.fillText('js-v8-turbo', 68, 31);
 
   ctx.fillStyle = MUTED;
   ctx.font = '400 13px ' + MONO;
@@ -228,7 +228,7 @@ function drawScene1(t, alpha) {
   ctx.fillText('v8-audit.mjs  —  --allow-natives-syntax  --trace-deopt-verbose', tx + 16, ty + 23);
 
   const lines = [
-    { text: '$ node skills/v8-natives-perf/scripts/v8-audit.mjs \\\\', color: TEXT },
+    { text: '$ node skills/js-v8-turbo/scripts/v8-audit.mjs \\\\', color: TEXT },
     { text: '    --node-entry=./workload.mjs --top=6', color: TEXT2 },
     { text: '', color: TEXT },
     { text: 'V8 Internals (--allow-natives-syntax):', color: ACCENT },
