@@ -24,13 +24,13 @@ Reproducible evaluation suite comparing three strictly equivalent implementation
 - **Runtime:** Android 16 · Android System WebView (`Chrome/134.0.6998.135`, V8 13.4)
 - **Protocol:** Standard release WebView (no diagnostic flags), 4 warmup runs, 8 balanced rounds × 20 reps (median `ms/call`). State resets happen outside the timed window.
 
-| Case | Naive JS (ms) | Skill-Opt JS (ms) | Rust WASM (ms) | Opt JS / Naive | Rust WASM / Naive | Opt JS vs WASM |
+| Case | Naive JS (ms) | Skill-Opt JS (ms) | Rust WASM (ms) | Opt JS Speedup | Rust WASM Speedup | Opt JS vs WASM |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `elements-kind-mat4` | 8.418 | 1.175 | 0.823 | **7.16×** | 10.23× | 1.43× of WASM |
-| `megamorphic-shape-ic` | 16.368 | 0.778 | 0.880 | **21.05×** | 18.60× | **1.13× faster JS** |
-| `holey-vs-packed-array` | 4.953 | 1.755 | 1.585 | **2.82×** | 3.12× | 1.11× of WASM |
-| `dict-mode-draw-dispatch` | 15.713 | 0.558 | 0.625 | **28.18×** | 25.14× | **1.12× faster JS** |
-| `int32-smi-hash` | 17.935 | 2.360 | 2.358 | **7.60×** | 7.61× | **1.00× parity** |
+| `elements-kind-mat4` | 8.418 | 1.175 | 0.823 | **+616%** | +923% | -30% vs WASM |
+| `megamorphic-shape-ic` | 16.368 | 0.778 | 0.880 | **+2004%** | +1760% | **+13% faster JS** |
+| `holey-vs-packed-array` | 4.953 | 1.755 | 1.585 | **+182%** | +212% | -10% vs WASM |
+| `dict-mode-draw-dispatch` | 15.713 | 0.558 | 0.625 | **+2716%** | +2414% | **+12% faster JS** |
+| `int32-smi-hash` | 17.935 | 2.360 | 2.358 | **+660%** | +661% | **0% parity** |
 
 ### 2. Desktop Node.js (Apple Silicon)
 
@@ -38,19 +38,19 @@ Reproducible evaluation suite comparing three strictly equivalent implementation
 - **Runtime:** Node `v22.23.2` (`V8 12.4.254.21-node.56`)
 - **Protocol:** Clean V8 (zero natives/deopt flags during measurement), 4 warmup runs, 8 balanced rounds × 5 reps (median `ms/call`). State resets happen outside the timed window.
 
-| Case | Naive JS (ms) | Skill-Opt JS (ms) | Rust WASM (ms) | Opt JS / Naive | Rust WASM / Naive | Opt JS vs WASM |
+| Case | Naive JS (ms) | Skill-Opt JS (ms) | Rust WASM (ms) | Opt JS Speedup | Rust WASM Speedup | Opt JS vs WASM |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `elements-kind-mat4` | 6.348 | 0.906 | 0.459 | **7.01×** | 13.82× | 1.97× of WASM |
-| `megamorphic-shape-ic` | 11.757 | 0.785 | 0.574 | **14.98×** | 20.49× | 1.37× of WASM |
-| `holey-vs-packed-array` | 3.740 | 1.285 | 1.031 | **2.91×** | 3.63× | 1.25× of WASM |
-| `dict-mode-draw-dispatch` | 9.167 | 0.383 | 0.389 | **23.96×** | 23.59× | **1.02× faster JS** |
-| `int32-smi-hash` | 6.569 | 2.484 | 2.509 | **2.64×** | 2.62× | **1.01× faster JS** |
+| `elements-kind-mat4` | 6.348 | 0.906 | 0.459 | **+601%** | +1283% | -49% vs WASM |
+| `megamorphic-shape-ic` | 11.757 | 0.785 | 0.574 | **+1398%** | +1948% | -27% vs WASM |
+| `holey-vs-packed-array` | 3.740 | 1.285 | 1.031 | **+191%** | +263% | -20% vs WASM |
+| `dict-mode-draw-dispatch` | 9.167 | 0.383 | 0.389 | **+2293%** | +2257% | **+2% faster JS** |
+| `int32-smi-hash` | 6.569 | 2.484 | 2.509 | **+164%** | +162% | **+1% faster JS** |
 
 ### Key Takeaways
 
-- **Mobile WebView amplifies V8 JIT pitfalls even more than desktop**: megamorphic IC lookups (`21.05×`), dictionary-mode properties (`28.18×`), and closure/overflow churn (`7.60×`) hit mobile ARM64 CPUs disproportionately harder due to smaller caches and tighter branch/pointer-chasing budgets.
-- **Pure JS after V8 skill optimization matches or outperforms Rust WASM on 3 of 5 mobile WebView workloads** (`megamorphic-shape-ic`, `dict-mode-draw-dispatch`, `int32-smi-hash`) and narrows the gap to `1.11×–1.43×` on dense numeric array / matrix kernels.
-- Before rewriting hot paths in Rust/WASM, fixing V8 hidden-class, elements-kind, and IC regressions recovers **2.8× to 28.2×** in pure JS with zero FFI/serialization boundary cost.
+- **Mobile WebView amplifies V8 JIT pitfalls even more than desktop**: megamorphic IC lookups (`+2004%`), dictionary-mode properties (`+2716%`), and closure/overflow churn (`+660%`) hit mobile ARM64 CPUs disproportionately harder due to smaller caches and tighter branch/pointer-chasing budgets.
+- **Pure JS after V8 skill optimization matches or outperforms Rust WASM on 3 of 5 mobile WebView workloads** (`megamorphic-shape-ic`, `dict-mode-draw-dispatch`, `int32-smi-hash`) and stays within `-10%` to `-30%` on dense numeric array / matrix kernels.
+- Before rewriting hot paths in Rust/WASM, fixing V8 hidden-class, elements-kind, and IC regressions recovers **+182% to +2716%** speedup in pure JS with zero FFI/serialization boundary cost.
 
 ## Running Locally
 

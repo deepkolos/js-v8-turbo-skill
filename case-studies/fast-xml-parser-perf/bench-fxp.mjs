@@ -167,5 +167,5 @@ for (const c of targetCases) {
 
   const bMs = median(baseSamples);
   const cMs = median(candSamples);
-  console.log(`| \`${c.id}\` | ${bMs.toFixed(3)} | ${cMs.toFixed(3)} | **${(bMs / cMs).toFixed(2)}×** | PASS |`);
+  console.log(`| \`${c.id}\` | ${bMs.toFixed(3)} | ${cMs.toFixed(3)} | **+${Math.round((bMs / cMs - 1) * 100)}%** | PASS |`);
 }

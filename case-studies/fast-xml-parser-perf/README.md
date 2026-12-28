@@ -19,12 +19,12 @@ Applying the [`v8-natives-perf`](../../skills/v8-natives-perf/SKILL.md) skill wo
 
 | Workload | Description | Baseline (ms) | Optimized (ms) | Speedup | Parity |
 | :--- | :--- | ---: | ---: | ---: | :---: |
-| `catalog-parse-attrs` | Attribute-heavy e-commerce catalog (160 KB, 500 products) | 7.085 | 2.790 | **2.54×** | PASS |
-| `rss-parse-cdata` | RSS 2.0 feed with CDATA blocks, comments & entities (140 KB) | 3.271 | 1.163 | **2.81×** | PASS |
-| `soap-parse-ns` | Namespaced SOAP/enterprise batch (`removeNSPrefix: true`, 130 KB) | 5.634 | 2.005 | **2.81×** | PASS |
-| `xml-validate` | `XMLValidator.validate()` on attribute-rich catalog (160 KB) | 2.968 | 1.333 | **2.23×** | PASS |
+| `catalog-parse-attrs` | Attribute-heavy e-commerce catalog (160 KB, 500 products) | 7.085 | 2.790 | **+154%** | PASS |
+| `rss-parse-cdata` | RSS 2.0 feed with CDATA blocks, comments & entities (140 KB) | 3.271 | 1.163 | **+181%** | PASS |
+| `soap-parse-ns` | Namespaced SOAP/enterprise batch (`removeNSPrefix: true`, 130 KB) | 5.634 | 2.005 | **+181%** | PASS |
+| `xml-validate` | `XMLValidator.validate()` on attribute-rich catalog (160 KB) | 2.968 | 1.333 | **+123%** | PASS |
 
-*(Bonus: `spec/assets/large.xml` 97.2 MB validation dropped from 853.3 ms → **675.1 ms**, **1.26×** faster.)*
+*(Bonus: `spec/assets/large.xml` 97.2 MB validation dropped from 853.3 ms → **675.1 ms**, **+26%** faster.)*
 
 ## Root Causes Found & Fixes Applied
 

@@ -192,8 +192,8 @@ function drawScene1(t, alpha) {
 
   // 3 quiet stat blocks at bottom left
   const stats = [
-    ['2.8× – 28.2×', 'Mobile WebView wins'],
-    ['1.49× – 2.92×', 'Real OSS libraries'],
+    ['+182% – +2716%', 'Mobile WebView wins'],
+    ['+49% – +192%', 'OSS case studies'],
     ['3,413 + 654', 'Upstream specs green'],
   ];
   for (let i = 0; i < stats.length; i++) {
@@ -301,11 +301,11 @@ function drawScene2(t, alpha) {
   ctx.stroke();
 
   const cases = [
-    { id: 'dict-mode-draw-dispatch', sub: 'delete + spreads -> fixed pool', naive: 15.713, opt: 0.558, wasm: 0.625, speedup: '28.18×', note: '1.12× faster than WASM' },
-    { id: 'megamorphic-shape-ic',    sub: '8 Maps -> monomorphic class',    naive: 16.368, opt: 0.778, wasm: 0.880, speedup: '21.05×', note: '1.13× faster than WASM' },
-    { id: 'int32-smi-hash',          sub: 'closure + overflow -> Math.imul', naive: 17.935, opt: 2.360, wasm: 2.358, speedup: '7.60×',  note: '1.00× WASM parity' },
-    { id: 'elements-kind-mat4',      sub: 'OBJ_P -> Float64Array unrolled', naive: 8.418,  opt: 1.175, wasm: 0.823, speedup: '7.16×',  note: '1.43× of WASM' },
-    { id: 'holey-vs-packed-array',   sub: 'HOLEY_ELEMENTS -> DBL_P',        naive: 4.953,  opt: 1.755, wasm: 1.585, speedup: '2.82×',  note: '1.11× of WASM' },
+    { id: 'dict-mode-draw-dispatch', sub: 'delete + spreads -> fixed pool', naive: 15.713, opt: 0.558, wasm: 0.625, speedup: '+2716%', note: '+12% faster JS' },
+    { id: 'megamorphic-shape-ic',    sub: '8 Maps -> monomorphic class',    naive: 16.368, opt: 0.778, wasm: 0.880, speedup: '+2004%', note: '+13% faster JS' },
+    { id: 'int32-smi-hash',          sub: 'closure + overflow -> Math.imul', naive: 17.935, opt: 2.360, wasm: 2.358, speedup: '+660%',  note: '0% WASM parity' },
+    { id: 'elements-kind-mat4',      sub: 'OBJ_P -> Float64Array unrolled', naive: 8.418,  opt: 1.175, wasm: 0.823, speedup: '+616%',  note: '-30% vs WASM' },
+    { id: 'holey-vs-packed-array',   sub: 'HOLEY_ELEMENTS -> DBL_P',        naive: 4.953,  opt: 1.755, wasm: 1.585, speedup: '+182%',  note: '-10% vs WASM' },
   ];
 
   const maxMs = 19.0;
@@ -394,7 +394,7 @@ function drawScene3(t, alpha) {
 
   ctx.fillStyle = ACCENT;
   ctx.font = '500 13px ' + MONO;
-  ctx.fillText('02 / Real-world OSS libraries (~460M combined weekly npm downloads)', 56, 102 + (1 - headerP) * 10);
+  ctx.fillText('02 / Pure-JS OSS benchmark case studies (full upstream tests green)', 56, 102 + (1 - headerP) * 10);
 
   ctx.fillStyle = TEXT;
   ctx.font = '500 32px ' + SANS;
@@ -403,42 +403,42 @@ function drawScene3(t, alpha) {
   const libs = [
     {
       name: 'eemeli/yaml',
-      dl: '316M / week',
+      dl: 'commit 528ef30d',
       tests: '3,413 tests · 0 lint errors',
-      peak: '2.92×',
+      peak: '+192%',
       rows: [
-        ['openapi-stringify', '4.26 -> 1.46 ms', '2.92×', 2.92],
-        ['k8s-parseAll',      '2.75 -> 1.68 ms', '1.64×', 1.64],
-        ['lockfile-parse',    '6.25 -> 3.90 ms', '1.60×', 1.60],
-        ['ci-workflow-parse', '0.98 -> 0.63 ms', '1.55×', 1.55],
-        ['openapi-parse',     '3.83 -> 2.55 ms', '1.50×', 1.50],
+        ['openapi-stringify', '4.26 -> 1.46 ms', '+192%', 2.92],
+        ['k8s-parseAll',      '2.75 -> 1.68 ms', '+64%', 1.64],
+        ['lockfile-parse',    '6.25 -> 3.90 ms', '+60%', 1.60],
+        ['ci-workflow-parse', '0.98 -> 0.63 ms', '+55%', 1.55],
+        ['openapi-parse',     '3.83 -> 2.55 ms', '+50%', 1.50],
       ],
       fixes: ['0 dictionary-mode CST nodes (was 160)', 'O(N²) -> O(1) duplicate key check', 'Skip wasted full-AST visit() on stringify'],
     },
     {
       name: 'fast-xml-parser',
-      dl: '104M / week',
+      dl: 'v5.12.2',
       tests: '343 specs · 97MB XML',
-      peak: '2.81×',
+      peak: '+181%',
       rows: [
-        ['rss-parse-cdata',     '3.27 -> 1.16 ms', '2.81×', 2.81],
-        ['soap-parse-ns',       '5.63 -> 2.01 ms', '2.81×', 2.81],
-        ['catalog-parse-attrs', '7.09 -> 2.79 ms', '2.54×', 2.54],
-        ['xml-validate',        '2.97 -> 1.33 ms', '2.23×', 2.23],
+        ['rss-parse-cdata',     '3.27 -> 1.16 ms', '+181%', 2.81],
+        ['soap-parse-ns',       '5.63 -> 2.01 ms', '+181%', 2.81],
+        ['catalog-parse-attrs', '7.09 -> 2.79 ms', '+154%', 2.54],
+        ['xml-validate',        '2.97 -> 1.33 ms', '+123%', 2.23],
       ],
       fixes: ['Gate Matcher when no custom hooks', 'Bulk indexOf("<") + zero-regex attrs', 'Reuse EntityDecoder across parse()'],
     },
     {
       name: 'markdown-it',
-      dl: '39.7M / week',
+      dl: 'v15.2.2',
       tests: '654 CM + 343 specs',
-      peak: '1.92×',
+      peak: '+92%',
       rows: [
-        ['gfm-tables',          '10.88 -> 5.67 ms', '1.92×', 1.92],
-        ['tech-docs',           '3.60 -> 2.13 ms',  '1.69×', 1.69],
-        ['commonmark-html-refs','0.97 -> 0.62 ms',  '1.57×', 1.57],
-        ['blog-typogr-linkify', '4.26 -> 2.80 ms',  '1.52×', 1.52],
-        ['chat-llm',            '2.95 -> 1.98 ms',  '1.49×', 1.49],
+        ['gfm-tables',          '10.88 -> 5.67 ms', '+92%', 1.92],
+        ['tech-docs',           '3.60 -> 2.13 ms',  '+69%', 1.69],
+        ['commonmark-html-refs','0.97 -> 0.62 ms',  '+57%', 1.57],
+        ['blog-typogr-linkify', '4.26 -> 2.80 ms',  '+52%', 1.52],
+        ['chat-llm',            '2.95 -> 1.98 ms',  '+49%', 1.49],
       ],
       fixes: ['Eliminate _defineProperty in StateInline', '128-entry ASCII inline rule dispatch', 'ASCII fast path in normalizeLink & escape'],
     },

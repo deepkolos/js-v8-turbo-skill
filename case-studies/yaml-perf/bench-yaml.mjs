@@ -288,7 +288,7 @@ for (const c of targetCases) {
   const cMs = median(candSamples);
   const spd = bMs / cMs;
   rows.push({ id: c.id, bMs, cMs, spd });
-  console.log(`| \`${c.id}\` | ${bMs.toFixed(3)} | ${cMs.toFixed(3)} | **${spd.toFixed(2)}×** | PASS |`);
+  console.log(`| \`${c.id}\` | ${bMs.toFixed(3)} | ${cMs.toFixed(3)} | **+${Math.round((spd - 1) * 100)}%** | PASS |`);
 }
 
 if (opts.json) {

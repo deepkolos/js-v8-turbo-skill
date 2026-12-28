@@ -20,11 +20,11 @@ The full upstream `npm test` gate passes with **zero errors and zero warnings**:
 
 | Workload | Description | Baseline (ms) | Optimized (ms) | Speedup | Parity |
 | :--- | :--- | ---: | ---: | ---: | :---: |
-| `tech-docs` | Technical documentation (130 KB: headings, fences, links, lists, code) | 3.600 | 2.126 | **1.69×** | PASS |
-| `gfm-tables` | Dense GFM tables + strikethrough + links (100 KB, 900 cells) | 10.876 | 5.671 | **1.92×** | PASS |
-| `blog-typogr-linkify` | Long-form prose with `typographer: true` + `linkify: true` (110 KB) | 4.264 | 2.797 | **1.52×** | PASS |
-| `chat-llm` | LLM streaming-style Markdown replies (115 KB) | 2.953 | 1.977 | **1.49×** | PASS |
-| `commonmark-html-refs` | Blockquotes, inline/block HTML, ref links & entities (90 KB) | 0.971 | 0.619 | **1.57×** | PASS |
+| `tech-docs` | Technical documentation (130 KB: headings, fences, links, lists, code) | 3.600 | 2.126 | **+69%** | PASS |
+| `gfm-tables` | Dense GFM tables + strikethrough + links (100 KB, 900 cells) | 10.876 | 5.671 | **+92%** | PASS |
+| `blog-typogr-linkify` | Long-form prose with `typographer: true` + `linkify: true` (110 KB) | 4.264 | 2.797 | **+52%** | PASS |
+| `chat-llm` | LLM streaming-style Markdown replies (115 KB) | 2.953 | 1.977 | **+49%** | PASS |
+| `commonmark-html-refs` | Blockquotes, inline/block HTML, ref links & entities (90 KB) | 0.971 | 0.619 | **+57%** | PASS |
 
 ## V8 Diagnostic Signals Before vs After (`v8-audit.mjs`)
 

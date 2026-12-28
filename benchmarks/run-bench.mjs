@@ -220,10 +220,10 @@ function runCleanBenchmarks() {
 
   for (const r of results) {
     const gap = r.optVsWasmRatio <= 1.0
-      ? `${(1 / r.optVsWasmRatio).toFixed(2)}× faster JS`
-      : `${r.optVsWasmRatio.toFixed(2)}× of WASM`;
+      ? `+${Math.round((1 / r.optVsWasmRatio - 1) * 100)}% faster JS`
+      : `-${Math.round((1 - 1 / r.optVsWasmRatio) * 100)}% vs WASM`;
     console.log(
-      `| \`${r.id}\` | ${r.naiveMs.toFixed(3)} | ${r.optMs.toFixed(3)} | ${r.wasmMs.toFixed(3)} | **${r.optSpeedupOverNaive.toFixed(2)}×** | ${r.wasmSpeedupOverNaive.toFixed(2)}× | ${gap} |`
+      `| \`${r.id}\` | ${r.naiveMs.toFixed(3)} | ${r.optMs.toFixed(3)} | ${r.wasmMs.toFixed(3)} | **+${Math.round((r.optSpeedupOverNaive - 1) * 100)}%** | +${Math.round((r.wasmSpeedupOverNaive - 1) * 100)}% | ${gap} |`
     );
   }
 

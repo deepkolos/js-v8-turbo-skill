@@ -20,11 +20,8 @@
       --text-2: #a3a9b8;
       --muted: #7a8296;
       --accent: #3b82f6;
-      --accent-soft: rgba(59, 130, 246, 0.14);
       --positive: #4cc38a;
-      --negative: #e5484d;
-      --amber: #e3b341;
-      --sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
       --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       --max: 1200px;
     }
@@ -71,7 +68,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 24px;
+      gap: 20px;
     }
 
     .brand {
@@ -107,6 +104,38 @@
 
     .nav-links a:hover { color: var(--text); }
 
+    .nav-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .lang-switch {
+      display: inline-flex;
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+      border-radius: 7px;
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .lang-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-2);
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 5px 9px;
+      border-radius: 5px;
+      cursor: pointer;
+      transition: background 120ms ease, color 120ms ease;
+    }
+
+    .lang-btn[aria-pressed="true"] {
+      background: var(--raised);
+      color: var(--text);
+    }
+
     .nav-cta {
       display: inline-flex;
       align-items: center;
@@ -127,7 +156,7 @@
       background: #222735;
     }
 
-    /* Hero — asymmetric split with the intro video as the focal bright element */
+    /* Hero */
     .hero {
       padding: 84px 0 72px;
       border-bottom: 1px solid var(--hairline);
@@ -151,8 +180,8 @@
 
     h1 {
       margin: 0 0 18px;
-      font-size: clamp(32px, 4.1vw, 48px);
-      line-height: 1.1;
+      font-size: clamp(30px, 4vw, 46px);
+      line-height: 1.14;
       font-weight: 500;
       letter-spacing: -0.025em;
       color: var(--text);
@@ -162,7 +191,7 @@
       margin: 0 0 28px;
       color: var(--text-2);
       font-size: 16px;
-      line-height: 1.6;
+      line-height: 1.65;
       max-width: 48ch;
     }
 
@@ -273,25 +302,6 @@
       color: var(--muted);
     }
 
-    .video-controls-mini {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .video-toggle {
-      background: transparent;
-      border: 1px solid var(--hairline);
-      color: var(--text-2);
-      border-radius: 5px;
-      padding: 2px 8px;
-      font-family: var(--mono);
-      font-size: 11px;
-      cursor: pointer;
-    }
-
-    .video-toggle:hover { color: var(--text); border-color: var(--hairline-strong); }
-
     .video-shell video {
       display: block;
       width: 100%;
@@ -321,7 +331,7 @@
 
     .figure-value {
       font-family: var(--mono);
-      font-size: 24px;
+      font-size: 21px;
       font-weight: 500;
       font-variant-numeric: tabular-nums;
       color: var(--text);
@@ -360,7 +370,7 @@
     h2 {
       margin: 0 0 8px;
       font-size: 28px;
-      line-height: 1.2;
+      line-height: 1.24;
       font-weight: 500;
       letter-spacing: -0.02em;
     }
@@ -591,10 +601,7 @@
 
     .oss-table tr { border-top: 1px solid var(--hairline); }
 
-    .oss-table td {
-      padding: 8px 0;
-    }
-
+    .oss-table td { padding: 8px 0; }
     .oss-table td:nth-child(1) { color: var(--text); }
     .oss-table td:nth-child(2) { color: var(--muted); text-align: right; padding-right: 10px; }
     .oss-table td:nth-child(3) { color: var(--accent); text-align: right; font-weight: 500; }
@@ -725,9 +732,7 @@
       color: var(--text);
     }
 
-    .c-dim { color: var(--muted); }
     .c-acc { color: var(--accent); }
-    .c-ok { color: var(--positive); }
 
     footer {
       padding: 36px 0 56px;
@@ -776,12 +781,18 @@
         <span>js-v8-turbo-skill</span>
       </a>
       <nav class="nav-links" aria-label="Primary">
-        <a href="#benchmarks">Benchmarks</a>
-        <a href="#case-studies">OSS case studies</a>
-        <a href="#workflow">Workflow</a>
-        <a href="#install">Install</a>
+        <a href="#benchmarks" data-i18n="nav.bench">Benchmarks</a>
+        <a href="#case-studies" data-i18n="nav.oss">OSS case studies</a>
+        <a href="#workflow" data-i18n="nav.workflow">Workflow</a>
+        <a href="#install" data-i18n="nav.install">Install</a>
       </nav>
-      <a class="nav-cta" href="https://github.com/deepkolos/js-v8-turbo-skill" target="_blank" rel="noreferrer">GitHub</a>
+      <div class="nav-right">
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button class="lang-btn" type="button" data-lang="en" aria-pressed="true">EN</button>
+          <button class="lang-btn" type="button" data-lang="zh" aria-pressed="false">中文</button>
+        </div>
+        <a class="nav-cta" href="https://github.com/deepkolos/js-v8-turbo-skill" target="_blank" rel="noreferrer">GitHub</a>
+      </div>
     </div>
   </header>
 
@@ -789,27 +800,27 @@
     <section class="hero">
       <div class="container hero-grid">
         <div>
-          <div class="eyebrow">Agent skill · v8-natives-perf</div>
-          <h1>Fix V8 JIT deopts before rewriting in Rust.</h1>
-          <p class="hero-lead">
+          <div class="eyebrow" data-i18n="hero.eyebrow">Agent skill · v8-natives-perf</div>
+          <h1 data-i18n="hero.title">Fix V8 JIT deopts before rewriting in Rust.</h1>
+          <p class="hero-lead" data-i18n="hero.lead">
             A diagnostic and optimization skill for Codex, Claude Code, Cursor, and OpenCode.
             It inspects V8 hidden classes, elements-kind transitions, and verbose deopt traces,
             then verifies every win with clean ABBA CPU profiling.
           </p>
           <div class="hero-actions">
-            <a class="btn-primary" href="#install">Install skill</a>
-            <a class="btn-secondary" href="#case-studies">Read OSS case studies</a>
+            <a class="btn-primary" href="#install" data-i18n="hero.ctaInstall">Install skill</a>
+            <a class="btn-secondary" href="#case-studies" data-i18n="hero.ctaCases">Read OSS case studies</a>
           </div>
           <div class="install-cmd">
             <code><span class="prompt">$</span>npx skills add deepkolos/js-v8-turbo-skill</code>
-            <button class="copy-btn" type="button" data-copy="npx skills add deepkolos/js-v8-turbo-skill">Copy</button>
+            <button class="copy-btn" type="button" data-copy="npx skills add deepkolos/js-v8-turbo-skill" data-i18n="btn.copy">Copy</button>
           </div>
         </div>
 
         <div class="video-shell">
           <div class="video-chrome">
             <span>intro.mp4 · 1280×720 · 14s</span>
-            <span>clean V8 ABBA</span>
+            <span data-i18n="video.badge">clean V8 ABBA</span>
           </div>
           <video
             id="introVideo"
@@ -831,24 +842,24 @@
     <section class="figures" aria-label="Measured highlights">
       <div class="container figures-grid">
         <div class="figure-card">
-          <div class="figure-value positive">2.8× – 28.2×</div>
-          <div class="figure-label">Mobile Android WebView speedups</div>
-          <div class="figure-sub">Matches Rust WASM on 3 of 5 traps</div>
+          <div class="figure-value positive">+182% – +2716%</div>
+          <div class="figure-label" data-i18n="fig.mobile">Mobile Android WebView speedups</div>
+          <div class="figure-sub" data-i18n="fig.mobileSub">Matches Rust WASM on 3 of 5 traps</div>
         </div>
         <div class="figure-card">
-          <div class="figure-value positive">1.50× – 2.92×</div>
+          <div class="figure-value positive">+50% – +192%</div>
           <div class="figure-label">eemeli/yaml</div>
-          <div class="figure-sub">3,413 tests · 0 lint errors</div>
+          <div class="figure-sub" data-i18n="fig.yamlSub">3,413 tests · 0 lint errors</div>
         </div>
         <div class="figure-card">
-          <div class="figure-value positive">2.23× – 2.81×</div>
+          <div class="figure-value positive">+123% – +181%</div>
           <div class="figure-label">fast-xml-parser</div>
-          <div class="figure-sub">343 specs · 97.2 MB XML verified</div>
+          <div class="figure-sub" data-i18n="fig.fxpSub">343 specs · 97.2 MB XML verified</div>
         </div>
         <div class="figure-card">
-          <div class="figure-value positive">1.49× – 1.92×</div>
+          <div class="figure-value positive">+49% – +92%</div>
           <div class="figure-label">markdown-it</div>
-          <div class="figure-sub">654 CommonMark + 343 suite green</div>
+          <div class="figure-sub" data-i18n="fig.mditSub">654 CommonMark + 343 suite green</div>
         </div>
       </div>
     </section>
@@ -857,26 +868,26 @@
       <div class="container">
         <div class="section-head">
           <div>
-            <div class="eyebrow">01 / Micro-benchmarks vs Rust WASM</div>
-            <h2>v8.dev JIT pitfalls: Naive JS vs Skill-Opt JS vs Rust WASM</h2>
-            <p class="section-sub">
+            <div class="eyebrow" data-i18n="bench.eyebrow">01 / Micro-benchmarks vs Rust WASM</div>
+            <h2 data-i18n="bench.title">v8.dev JIT pitfalls: Naive JS vs Skill-Opt JS vs Rust WASM</h2>
+            <p class="section-sub" data-i18n="bench.sub">
               Five algorithms derived from v8.dev engineering posts (elements kinds, fast properties, Maglev/TurboFan).
               All three variants are verified for exact output parity before clean multi-round timing.
             </p>
           </div>
           <div class="tabs" role="tablist" aria-label="Benchmark platform">
-            <button class="tab-btn" role="tab" aria-selected="true" data-platform="mobile" type="button">Mobile WebView</button>
-            <button class="tab-btn" role="tab" aria-selected="false" data-platform="desktop" type="button">Desktop Node.js</button>
+            <button class="tab-btn" role="tab" aria-selected="true" data-platform="mobile" type="button" data-i18n="bench.tabMobile">Mobile WebView</button>
+            <button class="tab-btn" role="tab" aria-selected="false" data-platform="desktop" type="button" data-i18n="bench.tabDesktop">Desktop Node.js</button>
           </div>
         </div>
 
         <div class="panel">
           <div class="panel-bar">
-            <span id="benchEnv">Android 16 · Snapdragon 8 Elite (arm64-v8a) · Android System WebView Chrome/134 · V8 13.4 · 8 rounds × 20 reps</span>
+            <span id="benchEnv"></span>
             <div class="legend">
-              <span class="legend-item"><span class="swatch bar-naive"></span>Naive JS</span>
-              <span class="legend-item"><span class="swatch bar-opt"></span>Skill-Optimized JS</span>
-              <span class="legend-item"><span class="swatch bar-wasm"></span>Rust WASM (-O3 + wasm-opt)</span>
+              <span class="legend-item"><span class="swatch bar-naive"></span><span data-i18n="bench.legNaive">Naive JS</span></span>
+              <span class="legend-item"><span class="swatch bar-opt"></span><span data-i18n="bench.legOpt">Skill-Optimized JS</span></span>
+              <span class="legend-item"><span class="swatch bar-wasm"></span><span data-i18n="bench.legWasm">Rust WASM (-O3 + wasm-opt)</span></span>
             </div>
           </div>
           <div class="bench-list" id="benchList"></div>
@@ -888,9 +899,9 @@
       <div class="container">
         <div class="section-head">
           <div>
-            <div class="eyebrow">02 / Real-world pure-JS open-source libraries</div>
-            <h2>Benchmark case studies where WASM FFI does not fit</h2>
-            <p class="section-sub">
+            <div class="eyebrow" data-i18n="oss.eyebrow">02 / Pure-JS open-source library case studies</div>
+            <h2 data-i18n="oss.title">Benchmark case studies where WASM FFI does not fit</h2>
+            <p class="section-sub" data-i18n="oss.sub">
               Reproducible optimization case studies on parsers and serializers whose nested JS object graphs, AST/CST trees,
               and plugin callbacks make WASM FFI impractical. Each local patch passes the full upstream test suite.
             </p>
@@ -901,82 +912,82 @@
           <article class="oss-card">
             <div class="oss-head">
               <span class="oss-name">eemeli/yaml</span>
-              <span class="oss-peak">2.92×</span>
+              <span class="oss-peak">+192%</span>
             </div>
-            <div class="oss-meta">commit 528ef30d · 3,413 tests pass</div>
+            <div class="oss-meta" data-i18n="oss.yamlMeta">commit 528ef30d · 3,413 tests pass</div>
             <table class="oss-table">
               <tbody>
-                <tr><td>openapi-stringify</td><td>4.258 → 1.460 ms</td><td>2.92×</td></tr>
-                <tr><td>k8s-parseAll</td><td>2.753 → 1.675 ms</td><td>1.64×</td></tr>
-                <tr><td>lockfile-parse</td><td>6.250 → 3.904 ms</td><td>1.60×</td></tr>
-                <tr><td>ci-workflow-parse</td><td>0.978 → 0.630 ms</td><td>1.55×</td></tr>
-                <tr><td>openapi-parse</td><td>3.828 → 2.552 ms</td><td>1.50×</td></tr>
+                <tr><td>openapi-stringify</td><td>4.258 → 1.460 ms</td><td>+192%</td></tr>
+                <tr><td>k8s-parseAll</td><td>2.753 → 1.675 ms</td><td>+64%</td></tr>
+                <tr><td>lockfile-parse</td><td>6.250 → 3.904 ms</td><td>+60%</td></tr>
+                <tr><td>ci-workflow-parse</td><td>0.978 → 0.630 ms</td><td>+55%</td></tr>
+                <tr><td>openapi-parse</td><td>3.828 → 2.552 ms</td><td>+50%</td></tr>
               </tbody>
             </table>
             <ul class="oss-fixes">
-              <li>Dictionary-mode CST items reduced from 160 to 0</li>
-              <li>Fixed hidden O(N²) duplicate-key scan in resolveBlockMap</li>
-              <li>Skipped wasted full-AST visit() in default stringify</li>
+              <li data-i18n="oss.yamlF1">Dictionary-mode CST items reduced from 160 to 0</li>
+              <li data-i18n="oss.yamlF2">Fixed hidden O(N²) duplicate-key scan in resolveBlockMap</li>
+              <li data-i18n="oss.yamlF3">Skipped wasted full-AST visit() in default stringify</li>
             </ul>
-            <a class="oss-link" href="https://github.com/deepkolos/js-v8-turbo-skill/tree/main/case-studies/yaml-perf" target="_blank" rel="noreferrer">View patch &amp; report →</a>
+            <a class="oss-link" href="https://github.com/deepkolos/js-v8-turbo-skill/tree/main/case-studies/yaml-perf" target="_blank" rel="noreferrer" data-i18n="oss.link">View patch &amp; report →</a>
           </article>
 
           <article class="oss-card">
             <div class="oss-head">
               <span class="oss-name">fast-xml-parser</span>
-              <span class="oss-peak">2.81×</span>
+              <span class="oss-peak">+181%</span>
             </div>
-            <div class="oss-meta">v5.12.2 · 343 specs + 97.2 MB XML</div>
+            <div class="oss-meta" data-i18n="oss.fxpMeta">v5.12.2 · 343 specs + 97.2 MB XML</div>
             <table class="oss-table">
               <tbody>
-                <tr><td>rss-parse-cdata</td><td>3.271 → 1.163 ms</td><td>2.81×</td></tr>
-                <tr><td>soap-parse-ns</td><td>5.634 → 2.005 ms</td><td>2.81×</td></tr>
-                <tr><td>catalog-parse-attrs</td><td>7.085 → 2.790 ms</td><td>2.54×</td></tr>
-                <tr><td>xml-validate</td><td>2.968 → 1.333 ms</td><td>2.23×</td></tr>
+                <tr><td>rss-parse-cdata</td><td>3.271 → 1.163 ms</td><td>+181%</td></tr>
+                <tr><td>soap-parse-ns</td><td>5.634 → 2.005 ms</td><td>+181%</td></tr>
+                <tr><td>catalog-parse-attrs</td><td>7.085 → 2.790 ms</td><td>+154%</td></tr>
+                <tr><td>xml-validate</td><td>2.968 → 1.333 ms</td><td>+123%</td></tr>
               </tbody>
             </table>
             <ul class="oss-fixes">
-              <li>Gated Matcher push/pop/toString when no custom hooks exist</li>
-              <li>Replaced char-by-char text concat with bulk indexOf('&lt;')</li>
-              <li>Single-pass attribute scanner &amp; reused EntityDecoder</li>
+              <li data-i18n="oss.fxpF1">Gated Matcher push/pop/toString when no custom hooks exist</li>
+              <li data-i18n="oss.fxpF2">Replaced char-by-char text concat with bulk indexOf('&lt;')</li>
+              <li data-i18n="oss.fxpF3">Single-pass attribute scanner &amp; reused EntityDecoder</li>
             </ul>
-            <a class="oss-link" href="https://github.com/deepkolos/js-v8-turbo-skill/tree/main/case-studies/fast-xml-parser-perf" target="_blank" rel="noreferrer">View patch &amp; report →</a>
+            <a class="oss-link" href="https://github.com/deepkolos/js-v8-turbo-skill/tree/main/case-studies/fast-xml-parser-perf" target="_blank" rel="noreferrer" data-i18n="oss.link">View patch &amp; report →</a>
           </article>
 
           <article class="oss-card">
             <div class="oss-head">
               <span class="oss-name">markdown-it</span>
-              <span class="oss-peak">1.92×</span>
+              <span class="oss-peak">+92%</span>
             </div>
-            <div class="oss-meta">v15.2.2 · 654 CommonMark + 343 specs</div>
+            <div class="oss-meta" data-i18n="oss.mditMeta">v15.2.2 · 654 CommonMark + 343 specs</div>
             <table class="oss-table">
               <tbody>
-                <tr><td>gfm-tables</td><td>10.876 → 5.671 ms</td><td>1.92×</td></tr>
-                <tr><td>tech-docs</td><td>3.600 → 2.126 ms</td><td>1.69×</td></tr>
-                <tr><td>commonmark-html-refs</td><td>0.971 → 0.619 ms</td><td>1.57×</td></tr>
-                <tr><td>blog-typogr-linkify</td><td>4.264 → 2.797 ms</td><td>1.52×</td></tr>
-                <tr><td>chat-llm</td><td>2.953 → 1.977 ms</td><td>1.49×</td></tr>
+                <tr><td>gfm-tables</td><td>10.876 → 5.671 ms</td><td>+92%</td></tr>
+                <tr><td>tech-docs</td><td>3.600 → 2.126 ms</td><td>+69%</td></tr>
+                <tr><td>commonmark-html-refs</td><td>0.971 → 0.619 ms</td><td>+57%</td></tr>
+                <tr><td>blog-typogr-linkify</td><td>4.264 → 2.797 ms</td><td>+52%</td></tr>
+                <tr><td>chat-llm</td><td>2.953 → 1.977 ms</td><td>+49%</td></tr>
               </tbody>
             </table>
             <ul class="oss-fixes">
-              <li>Eliminated _defineProperty tax in StateInline &amp; StateBlock</li>
-              <li>128-entry ASCII char-code inline rule dispatch table</li>
-              <li>ASCII fast path in normalizeLink &amp; single-pass escapeHtml</li>
+              <li data-i18n="oss.mditF1">Eliminated _defineProperty tax in StateInline &amp; StateBlock</li>
+              <li data-i18n="oss.mditF2">128-entry ASCII char-code inline rule dispatch table</li>
+              <li data-i18n="oss.mditF3">ASCII fast path in normalizeLink &amp; single-pass escapeHtml</li>
             </ul>
-            <a class="oss-link" href="https://github.com/deepkolos/js-v8-turbo-skill/tree/main/case-studies/markdown-it-perf" target="_blank" rel="noreferrer">View patch &amp; report →</a>
+            <a class="oss-link" href="https://github.com/deepkolos/js-v8-turbo-skill/tree/main/case-studies/markdown-it-perf" target="_blank" rel="noreferrer" data-i18n="oss.link">View patch &amp; report →</a>
           </article>
         </div>
 
         <div class="applied-card">
           <div>
-            <h3>Applied in <code style="font-family:var(--mono);color:var(--accent)">@deepkolos/three.wasm</code></h3>
-            <p>
+            <h3><span data-i18n="applied.titlePrefix">Applied in</span> <code style="font-family:var(--mono);color:var(--accent)">@deepkolos/three.wasm</code></h3>
+            <p data-i18n-html="applied.desc">
               Used directly in the JS/TS WebGL2 host bridge of <code>@deepkolos/three.wasm</code>, eliminating contagious
               <code>PACKED_DOUBLE_ELEMENTS → PACKED_ELEMENTS</code> transitions on 964 <code>Matrix4.elements</code> arrays
-              (cutting <code>multiplyMatrices</code> and <code>updateMatrixWorld</code> by 2×) and stabilizing monomorphic draw-item pools.
+              (+100% throughput on <code>multiplyMatrices</code> and <code>updateMatrixWorld</code>) and stabilizing monomorphic draw-item pools.
             </p>
           </div>
-          <a class="btn-secondary" href="https://github.com/deepkolos/js-v8-turbo-skill/blob/main/skills/v8-natives-perf/references/v8-patterns.md" target="_blank" rel="noreferrer">Read V8 patterns guide</a>
+          <a class="btn-secondary" href="https://github.com/deepkolos/js-v8-turbo-skill/blob/main/skills/v8-natives-perf/references/v8-patterns.md" target="_blank" rel="noreferrer" data-i18n="applied.cta">Read V8 patterns guide</a>
         </div>
       </div>
     </section>
@@ -985,9 +996,9 @@
       <div class="container">
         <div class="section-head">
           <div>
-            <div class="eyebrow">03 / How the skill works</div>
-            <h2>Four disciplined steps with strict measurement guardrails</h2>
-            <p class="section-sub">
+            <div class="eyebrow" data-i18n="wf.eyebrow">03 / How the skill works</div>
+            <h2 data-i18n="wf.title">Four disciplined steps with strict measurement guardrails</h2>
+            <p class="section-sub" data-i18n="wf.sub">
               Natives flags are used strictly for diagnosis — never for reporting final speedups.
             </p>
           </div>
@@ -996,23 +1007,23 @@
         <div class="workflow-grid">
           <div class="step-card">
             <div class="step-num">Step 01</div>
-            <h3>Audit with v8-audit.mjs</h3>
-            <p>Run the bundled Playwright CDP or Node.js auditor with <code>--allow-natives-syntax</code> and <code>--trace-deopt-verbose</code> to collect self-time, object shapes, and grouped deopts.</p>
+            <h3 data-i18n="wf.s1t">Audit with v8-audit.mjs</h3>
+            <p data-i18n-html="wf.s1d">Run the bundled Playwright CDP or Node.js auditor with <code>--allow-natives-syntax</code> and <code>--trace-deopt-verbose</code> to collect self-time, object shapes, and grouped deopts.</p>
           </div>
           <div class="step-card">
             <div class="step-num">Step 02</div>
-            <h3>Match V8 anti-patterns</h3>
-            <p>Map audit signals to root causes: dictionary-mode <code>delete</code>, elements-kind contagion, megamorphic ICs (&gt;4 Maps), per-frame closure churn, and OOB array reads.</p>
+            <h3 data-i18n="wf.s2t">Match V8 anti-patterns</h3>
+            <p data-i18n-html="wf.s2d">Map audit signals to root causes: dictionary-mode <code>delete</code>, elements-kind contagion, megamorphic ICs (&gt;4 Maps), per-frame closure churn, and OOB array reads.</p>
           </div>
           <div class="step-card">
             <div class="step-num">Step 03</div>
-            <h3>Bisect &amp; refactor</h3>
-            <p>Isolate poisoned feedback vectors with <code>%HaveSameMap</code> / <code>%HasDoubleElements</code> and replace dynamic spreads or mixed loops with monomorphic fast paths.</p>
+            <h3 data-i18n="wf.s3t">Bisect &amp; refactor</h3>
+            <p data-i18n-html="wf.s3d">Isolate poisoned feedback vectors with <code>%HaveSameMap</code> / <code>%HasDoubleElements</code> and replace dynamic spreads or mixed loops with monomorphic fast paths.</p>
           </div>
           <div class="step-card">
             <div class="step-num">Step 04</div>
-            <h3>Verify clean ABBA</h3>
-            <p>Rebuild production bundles, run clean ABBA profiling without diagnostic flags, verify byte-for-byte output parity, and pass the full upstream test gate.</p>
+            <h3 data-i18n="wf.s4t">Verify clean ABBA</h3>
+            <p data-i18n="wf.s4d">Rebuild production bundles, run clean ABBA profiling without diagnostic flags, verify byte-for-byte output parity, and pass the full upstream test gate.</p>
           </div>
         </div>
       </div>
@@ -1022,26 +1033,26 @@
       <div class="container">
         <div class="section-head">
           <div>
-            <div class="eyebrow">04 / Install</div>
-            <h2>Ready for Codex, Claude Code, Cursor, and OpenCode</h2>
+            <div class="eyebrow" data-i18n="inst.eyebrow">04 / Install</div>
+            <h2 data-i18n="inst.title">Ready for Codex, Claude Code, Cursor, and OpenCode</h2>
           </div>
         </div>
 
         <div class="cli-grid">
           <div class="code-card">
             <div class="code-head">
-              <span>CLI install</span>
-              <button class="copy-btn" type="button" data-copy="npx skills add deepkolos/js-v8-turbo-skill">Copy</button>
+              <span data-i18n="inst.cli">CLI install</span>
+              <button class="copy-btn" type="button" data-copy="npx skills add deepkolos/js-v8-turbo-skill" data-i18n="btn.copy">Copy</button>
             </div>
             <pre><span class="c-acc">npx</span> skills add deepkolos/js-v8-turbo-skill</pre>
           </div>
 
           <div class="code-card">
             <div class="code-head">
-              <span>Agent install prompt</span>
-              <button class="copy-btn" type="button" data-copy="Install the v8-natives-perf skill from https://github.com/deepkolos/js-v8-turbo-skill">Copy prompt</button>
+              <span data-i18n="inst.promptTitle">Agent install prompt</span>
+              <button class="copy-btn" id="copyPromptBtn" type="button" data-copy="Install the v8-natives-perf skill from https://github.com/deepkolos/js-v8-turbo-skill" data-i18n="btn.copyPrompt">Copy prompt</button>
             </div>
-            <pre>Install the v8-natives-perf skill from https://github.com/deepkolos/js-v8-turbo-skill</pre>
+            <pre id="agentPromptText">Install the v8-natives-perf skill from https://github.com/deepkolos/js-v8-turbo-skill</pre>
           </div>
         </div>
       </div>
@@ -1050,48 +1061,200 @@
 
   <footer>
     <div class="container foot">
-      <span>MIT License · Maintained by deepkolos</span>
+      <span data-i18n="foot.license">MIT License · Maintained by deepkolos</span>
       <div class="foot-links">
-        <a href="https://github.com/deepkolos/js-v8-turbo-skill" target="_blank" rel="noreferrer">Repository</a>
+        <a href="https://github.com/deepkolos/js-v8-turbo-skill" target="_blank" rel="noreferrer" data-i18n="foot.repo">Repository</a>
+        <a href="https://github.com/deepkolos/js-v8-turbo-skill/blob/main/README.zh-CN.md" target="_blank" rel="noreferrer" data-i18n="foot.readme">README (中文)</a>
         <a href="https://github.com/deepkolos/js-v8-turbo-skill/blob/main/skills/v8-natives-perf/SKILL.md" target="_blank" rel="noreferrer">SKILL.md</a>
-        <a href="https://github.com/deepkolos/js-v8-turbo-skill/tree/main/benchmarks" target="_blank" rel="noreferrer">Benchmarks</a>
-        <a href="https://github.com/deepkolos/js-v8-turbo-skill/tree/main/case-studies" target="_blank" rel="noreferrer">Case studies</a>
+        <a href="https://github.com/deepkolos/js-v8-turbo-skill/tree/main/benchmarks" target="_blank" rel="noreferrer" data-i18n="foot.bench">Benchmarks</a>
+        <a href="https://github.com/deepkolos/js-v8-turbo-skill/tree/main/case-studies" target="_blank" rel="noreferrer" data-i18n="foot.cases">Case studies</a>
       </div>
     </div>
   </footer>
 
   <script>
+    const I18N = {
+      en: {
+        'nav.bench': 'Benchmarks',
+        'nav.oss': 'OSS case studies',
+        'nav.workflow': 'Workflow',
+        'nav.install': 'Install',
+        'hero.eyebrow': 'Agent skill · v8-natives-perf',
+        'hero.title': 'Fix V8 JIT deopts before rewriting in Rust.',
+        'hero.lead': 'A diagnostic and optimization skill for Codex, Claude Code, Cursor, and OpenCode. It inspects V8 hidden classes, elements-kind transitions, and verbose deopt traces, then verifies every win with clean ABBA CPU profiling.',
+        'hero.ctaInstall': 'Install skill',
+        'hero.ctaCases': 'Read OSS case studies',
+        'btn.copy': 'Copy',
+        'btn.copied': 'Copied',
+        'btn.copyPrompt': 'Copy prompt',
+        'video.badge': 'clean V8 ABBA',
+        'fig.mobile': 'Mobile Android WebView speedups',
+        'fig.mobileSub': 'Matches Rust WASM on 3 of 5 traps',
+        'fig.yamlSub': '3,413 tests · 0 lint errors',
+        'fig.fxpSub': '343 specs · 97.2 MB XML verified',
+        'fig.mditSub': '654 CommonMark + 343 suite green',
+        'bench.eyebrow': '01 / Micro-benchmarks vs Rust WASM',
+        'bench.title': 'v8.dev JIT pitfalls: Naive JS vs Skill-Opt JS vs Rust WASM',
+        'bench.sub': 'Five algorithms derived from v8.dev engineering posts (elements kinds, fast properties, Maglev/TurboFan). All three variants are verified for exact output parity before clean multi-round timing.',
+        'bench.tabMobile': 'Mobile WebView',
+        'bench.tabDesktop': 'Desktop Node.js',
+        'bench.legNaive': 'Naive JS',
+        'bench.legOpt': 'Skill-Optimized JS',
+        'bench.legWasm': 'Rust WASM (-O3 + wasm-opt)',
+        'oss.eyebrow': '02 / Pure-JS open-source library case studies',
+        'oss.title': 'Benchmark case studies where WASM FFI does not fit',
+        'oss.sub': 'Reproducible optimization case studies on parsers and serializers whose nested JS object graphs, AST/CST trees, and plugin callbacks make WASM FFI impractical. Each local patch passes the full upstream test suite.',
+        'oss.yamlMeta': 'commit 528ef30d · 3,413 tests pass',
+        'oss.yamlF1': 'Dictionary-mode CST items reduced from 160 to 0',
+        'oss.yamlF2': 'Fixed hidden O(N²) duplicate-key scan in resolveBlockMap',
+        'oss.yamlF3': 'Skipped wasted full-AST visit() in default stringify',
+        'oss.fxpMeta': 'v5.12.2 · 343 specs + 97.2 MB XML',
+        'oss.fxpF1': 'Gated Matcher push/pop/toString when no custom hooks exist',
+        'oss.fxpF2': "Replaced char-by-char text concat with bulk indexOf('<')",
+        'oss.fxpF3': 'Single-pass attribute scanner & reused EntityDecoder',
+        'oss.mditMeta': 'v15.2.2 · 654 CommonMark + 343 specs',
+        'oss.mditF1': 'Eliminated _defineProperty tax in StateInline & StateBlock',
+        'oss.mditF2': '128-entry ASCII char-code inline rule dispatch table',
+        'oss.mditF3': 'ASCII fast path in normalizeLink & single-pass escapeHtml',
+        'oss.link': 'View patch & report →',
+        'applied.titlePrefix': 'Applied in',
+        'applied.desc': 'Used directly in the JS/TS WebGL2 host bridge of <code>@deepkolos/three.wasm</code>, eliminating contagious <code>PACKED_DOUBLE_ELEMENTS → PACKED_ELEMENTS</code> transitions on 964 <code>Matrix4.elements</code> arrays (+100% throughput on <code>multiplyMatrices</code> and <code>updateMatrixWorld</code>) and stabilizing monomorphic draw-item pools.',
+        'applied.cta': 'Read V8 patterns guide',
+        'wf.eyebrow': '03 / How the skill works',
+        'wf.title': 'Four disciplined steps with strict measurement guardrails',
+        'wf.sub': 'Natives flags are used strictly for diagnosis — never for reporting final speedups.',
+        'wf.s1t': 'Audit with v8-audit.mjs',
+        'wf.s1d': 'Run the bundled Playwright CDP or Node.js auditor with <code>--allow-natives-syntax</code> and <code>--trace-deopt-verbose</code> to collect self-time, object shapes, and grouped deopts.',
+        'wf.s2t': 'Match V8 anti-patterns',
+        'wf.s2d': 'Map audit signals to root causes: dictionary-mode <code>delete</code>, elements-kind contagion, megamorphic ICs (&gt;4 Maps), per-frame closure churn, and OOB array reads.',
+        'wf.s3t': 'Bisect & refactor',
+        'wf.s3d': 'Isolate poisoned feedback vectors with <code>%HaveSameMap</code> / <code>%HasDoubleElements</code> and replace dynamic spreads or mixed loops with monomorphic fast paths.',
+        'wf.s4t': 'Verify clean ABBA',
+        'wf.s4d': 'Rebuild production bundles, run clean ABBA profiling without diagnostic flags, verify byte-for-byte output parity, and pass the full upstream test gate.',
+        'inst.eyebrow': '04 / Install',
+        'inst.title': 'Ready for Codex, Claude Code, Cursor, and OpenCode',
+        'inst.cli': 'CLI install',
+        'inst.promptTitle': 'Agent install prompt',
+        'inst.prompt': 'Install the v8-natives-perf skill from https://github.com/deepkolos/js-v8-turbo-skill',
+        'foot.license': 'MIT License · Maintained by deepkolos',
+        'foot.repo': 'Repository',
+        'foot.readme': 'README (中文)',
+        'foot.bench': 'Benchmarks',
+        'foot.cases': 'Case studies',
+      },
+      zh: {
+        'nav.bench': '基准对比',
+        'nav.oss': '开源库案例',
+        'nav.workflow': '工作流',
+        'nav.install': '安装',
+        'hero.eyebrow': 'Agent Skill · v8-natives-perf',
+        'hero.title': '重写 Rust 之前，先榨干 V8 JIT 性能。',
+        'hero.lead': '面向 Codex、Claude Code、Cursor 与 OpenCode 的 V8 性能诊断与优化 Skill。自动检测隐藏类分裂、数组元素类型退化与详细 deopt 日志，并用纯净 ABBA CPU Profile 验证每一项收益。',
+        'hero.ctaInstall': '安装 Skill',
+        'hero.ctaCases': '查看开源库案例',
+        'btn.copy': '复制',
+        'btn.copied': '已复制',
+        'btn.copyPrompt': '复制提示词',
+        'video.badge': '纯净 V8 ABBA',
+        'fig.mobile': '移动端 Android WebView 提升',
+        'fig.mobileSub': '5 项陷阱中 3 项追平/反超 Rust WASM',
+        'fig.yamlSub': '3,413 项测试通过 · 0 lint 错误',
+        'fig.fxpSub': '343 specs · 97.2 MB XML 验证通过',
+        'fig.mditSub': '654 CommonMark + 343 测试全绿',
+        'bench.eyebrow': '01 / 基准对比（对比 Rust WASM）',
+        'bench.title': 'v8.dev 经典陷阱：Naive JS vs Skill 优化 JS vs Rust WASM',
+        'bench.sub': '基于 v8.dev 官方工程博客（elements kinds、fast properties、Maglev/TurboFan）提炼的 5 个算法。计时前严格校验三方输出完全一致。',
+        'bench.tabMobile': '移动端 WebView',
+        'bench.tabDesktop': '桌面端 Node.js',
+        'bench.legNaive': '未优化 JS',
+        'bench.legOpt': 'Skill 优化 JS',
+        'bench.legWasm': 'Rust WASM (-O3 + wasm-opt)',
+        'oss.eyebrow': '02 / 纯 JS 开源库优化评测案例',
+        'oss.title': '不适合 WASM FFI 改造的解析与序列化库评测',
+        'oss.sub': '面向直接构建深层 JS 对象图、AST/CST 与插件回调的纯 JS 库。每份本地补丁均完整通过上游全量单测套件。',
+        'oss.yamlMeta': 'commit 528ef30d · 3,413 项测试通过',
+        'oss.yamlF1': '词典模式（SlowProperties）CST 对象从 160 降至 0',
+        'oss.yamlF2': '修复 resolveBlockMap 中隐藏的 O(N²) 键查重扫描',
+        'oss.yamlF3': '默认 stringify 跳过无效的全量 AST visit()',
+        'oss.fxpMeta': 'v5.12.2 · 343 specs + 97.2 MB XML',
+        'oss.fxpF1': '无自定义钩子时跳过 Matcher 压栈/出栈/路径拼接',
+        'oss.fxpF2': "逐字符拼接改为批量 indexOf('<') 切片",
+        'oss.fxpF3': '单遍属性扫描并跨次复用 EntityDecoder',
+        'oss.mditMeta': 'v15.2.2 · 654 CommonMark + 343 specs',
+        'oss.mditF1': '消除 StateInline 与 StateBlock 的 _defineProperty 开销',
+        'oss.mditF2': '128 项 ASCII 字符码内联规则分发表',
+        'oss.mditF3': 'normalizeLink ASCII 快路径与单遍 escapeHtml',
+        'oss.link': '查看补丁与报告 →',
+        'applied.titlePrefix': '已应用于',
+        'applied.desc': '直接应用于 <code>@deepkolos/three.wasm</code> 的 JS/TS WebGL2 宿主桥接层，消除 964 个 <code>Matrix4.elements</code> 数组的传染性 <code>PACKED_DOUBLE_ELEMENTS → PACKED_ELEMENTS</code> 退化（<code>multiplyMatrices</code> 与 <code>updateMatrixWorld</code> 吞吐 +100%），并稳定单态绘制对象池。',
+        'applied.cta': '查看 V8 模式指南',
+        'wf.eyebrow': '03 / 工作流',
+        'wf.title': '严格遵循测量门禁的四步优化法',
+        'wf.sub': 'Natives 开关仅用于诊断，最终成绩一律在纯净构建上以 ABBA 采样汇报。',
+        'wf.s1t': '使用 v8-audit.mjs 审计',
+        'wf.s1d': '通过内置 Playwright CDP 或 Node.js 脚本启用 <code>--allow-natives-syntax</code> 与 <code>--trace-deopt-verbose</code>，采集自耗时、对象形状与归类 deopt。',
+        'wf.s2t': '匹配 V8 反模式',
+        'wf.s2d': '将信号映射至根因：<code>delete</code> 导致的词典模式、元素类型传染、超态 IC（&gt;4 Map）、每帧闭包抖动与数组越界读取。',
+        'wf.s3t': '二分定位与重构',
+        'wf.s3d': '使用 <code>%HaveSameMap</code> / <code>%HasDoubleElements</code> 隔离被污染的反馈向量，将条件展开与混合循环重构为单态快路径。',
+        'wf.s4t': '纯净 ABBA 验收',
+        'wf.s4d': '重新编译生产产物，在无诊断参数下执行 ABBA 对比，校验逐字节输出等价并通过上游全量测试门禁。',
+        'inst.eyebrow': '04 / 安装',
+        'inst.title': '支持 Codex、Claude Code、Cursor 与 OpenCode',
+        'inst.cli': '命令行安装',
+        'inst.promptTitle': 'Agent 安装提示词',
+        'inst.prompt': '请从 https://github.com/deepkolos/js-v8-turbo-skill 安装 v8-natives-perf skill',
+        'foot.license': 'MIT 开源协议 · deepkolos 维护',
+        'foot.repo': 'GitHub 仓库',
+        'foot.readme': 'README (English)',
+        'foot.bench': '基准测试',
+        'foot.cases': '开源库案例',
+      }
+    };
+
     const BENCH_DATA = {
       mobile: {
-        env: 'Android 16 · Snapdragon 8 Elite (arm64-v8a) · Android System WebView Chrome/134 · V8 13.4 · 8 balanced rounds × 20 reps',
+        env: {
+          en: 'Android 16 · Snapdragon 8 Elite (arm64-v8a) · Android System WebView Chrome/134 · V8 13.4 · 8 balanced rounds × 20 reps',
+          zh: 'Android 16 · 骁龙 8 Elite (arm64-v8a) · Android 系统 WebView Chrome/134 · V8 13.4 · 8 轮平衡轮换 × 20 reps',
+        },
         maxMs: 18.5,
         rows: [
-          { id: 'dict-mode-draw-dispatch', ref: 'v8.dev/blog/fast-properties', href: 'https://v8.dev/blog/fast-properties', naive: 15.713, opt: 0.558, wasm: 0.625, speedup: '28.18×', vs: '1.12× faster JS', win: true },
-          { id: 'megamorphic-shape-ic',    ref: 'v8.dev/blog/fast-properties', href: 'https://v8.dev/blog/fast-properties', naive: 16.368, opt: 0.778, wasm: 0.880, speedup: '21.05×', vs: '1.13× faster JS', win: true },
-          { id: 'int32-smi-hash',          ref: 'v8.dev/blog/maglev',          href: 'https://v8.dev/blog/maglev',          naive: 17.935, opt: 2.360, wasm: 2.358, speedup: '7.60×',  vs: '1.00× WASM parity', win: true },
-          { id: 'elements-kind-mat4',      ref: 'v8.dev/blog/elements-kinds',  href: 'https://v8.dev/blog/elements-kinds',  naive: 8.418,  opt: 1.175, wasm: 0.823, speedup: '7.16×',  vs: '1.43× of WASM', win: false },
-          { id: 'holey-vs-packed-array',   ref: 'v8.dev/blog/elements-kinds',  href: 'https://v8.dev/blog/elements-kinds',  naive: 4.953,  opt: 1.755, wasm: 1.585, speedup: '2.82×',  vs: '1.11× of WASM', win: false },
+          { id: 'dict-mode-draw-dispatch', ref: 'v8.dev/blog/fast-properties', href: 'https://v8.dev/blog/fast-properties', naive: 15.713, opt: 0.558, wasm: 0.625, speedup: '+2716%', vs: { en: '+12% faster JS', zh: 'JS 快 +12%' }, win: true },
+          { id: 'megamorphic-shape-ic',    ref: 'v8.dev/blog/fast-properties', href: 'https://v8.dev/blog/fast-properties', naive: 16.368, opt: 0.778, wasm: 0.880, speedup: '+2004%', vs: { en: '+13% faster JS', zh: 'JS 快 +13%' }, win: true },
+          { id: 'int32-smi-hash',          ref: 'v8.dev/blog/maglev',          href: 'https://v8.dev/blog/maglev',          naive: 17.935, opt: 2.360, wasm: 2.358, speedup: '+660%',  vs: { en: '0% WASM parity', zh: '0% 与 WASM 持平' }, win: true },
+          { id: 'elements-kind-mat4',      ref: 'v8.dev/blog/elements-kinds',  href: 'https://v8.dev/blog/elements-kinds',  naive: 8.418,  opt: 1.175, wasm: 0.823, speedup: '+616%',  vs: { en: '-30% vs WASM', zh: '较 WASM -30%' }, win: false },
+          { id: 'holey-vs-packed-array',   ref: 'v8.dev/blog/elements-kinds',  href: 'https://v8.dev/blog/elements-kinds',  naive: 4.953,  opt: 1.755, wasm: 1.585, speedup: '+182%',  vs: { en: '-10% vs WASM', zh: '较 WASM -10%' }, win: false },
         ]
       },
       desktop: {
-        env: 'macOS arm64 · Apple M4 Max · Node v22.23.2 · V8 12.4 · 8 balanced rounds × 5 reps (clean V8)',
+        env: {
+          en: 'macOS arm64 · Apple M4 Max · Node v22.23.2 · V8 12.4 · 8 balanced rounds × 5 reps (clean V8)',
+          zh: 'macOS arm64 · Apple M4 Max · Node v22.23.2 · V8 12.4 · 8 轮平衡轮换 × 5 reps（纯净 V8）',
+        },
         maxMs: 12.5,
         rows: [
-          { id: 'dict-mode-draw-dispatch', ref: 'v8.dev/blog/fast-properties', href: 'https://v8.dev/blog/fast-properties', naive: 9.167,  opt: 0.383, wasm: 0.389, speedup: '23.96×', vs: '1.02× faster JS', win: true },
-          { id: 'megamorphic-shape-ic',    ref: 'v8.dev/blog/fast-properties', href: 'https://v8.dev/blog/fast-properties', naive: 11.757, opt: 0.785, wasm: 0.574, speedup: '14.98×', vs: '1.37× of WASM', win: false },
-          { id: 'elements-kind-mat4',      ref: 'v8.dev/blog/elements-kinds',  href: 'https://v8.dev/blog/elements-kinds',  naive: 6.348,  opt: 0.906, wasm: 0.459, speedup: '7.01×',  vs: '1.97× of WASM', win: false },
-          { id: 'holey-vs-packed-array',   ref: 'v8.dev/blog/elements-kinds',  href: 'https://v8.dev/blog/elements-kinds',  naive: 3.740,  opt: 1.285, wasm: 1.031, speedup: '2.91×',  vs: '1.25× of WASM', win: false },
-          { id: 'int32-smi-hash',          ref: 'v8.dev/blog/maglev',          href: 'https://v8.dev/blog/maglev',          naive: 6.569,  opt: 2.484, wasm: 2.509, speedup: '2.64×',  vs: '1.01× faster JS', win: true },
+          { id: 'dict-mode-draw-dispatch', ref: 'v8.dev/blog/fast-properties', href: 'https://v8.dev/blog/fast-properties', naive: 9.167,  opt: 0.383, wasm: 0.389, speedup: '+2293%', vs: { en: '+2% faster JS', zh: 'JS 快 +2%' }, win: true },
+          { id: 'megamorphic-shape-ic',    ref: 'v8.dev/blog/fast-properties', href: 'https://v8.dev/blog/fast-properties', naive: 11.757, opt: 0.785, wasm: 0.574, speedup: '+1398%', vs: { en: '-27% vs WASM', zh: '较 WASM -27%' }, win: false },
+          { id: 'elements-kind-mat4',      ref: 'v8.dev/blog/elements-kinds',  href: 'https://v8.dev/blog/elements-kinds',  naive: 6.348,  opt: 0.906, wasm: 0.459, speedup: '+601%',  vs: { en: '-49% vs WASM', zh: '较 WASM -49%' }, win: false },
+          { id: 'holey-vs-packed-array',   ref: 'v8.dev/blog/elements-kinds',  href: 'https://v8.dev/blog/elements-kinds',  naive: 3.740,  opt: 1.285, wasm: 1.031, speedup: '+191%',  vs: { en: '-20% vs WASM', zh: '较 WASM -20%' }, win: false },
+          { id: 'int32-smi-hash',          ref: 'v8.dev/blog/maglev',          href: 'https://v8.dev/blog/maglev',          naive: 6.569,  opt: 2.484, wasm: 2.509, speedup: '+164%',  vs: { en: '+1% faster JS', zh: 'JS 快 +1%' }, win: true },
         ]
       }
     };
 
     const benchList = document.getElementById('benchList');
     const benchEnv = document.getElementById('benchEnv');
+    const promptPre = document.getElementById('agentPromptText');
+    const copyPromptBtn = document.getElementById('copyPromptBtn');
+
+    let currentLang = new URLSearchParams(location.search).get('lang') === 'zh' ? 'zh' : 'en';
+    let currentPlatform = 'mobile';
 
     function renderBench(key) {
+      currentPlatform = key;
       const d = BENCH_DATA[key];
-      benchEnv.textContent = d.env;
+      benchEnv.textContent = d.env[currentLang];
       benchList.innerHTML = d.rows.map((r) => {
         const wN = Math.max(2, (r.naive / d.maxMs) * 100).toFixed(2);
         const wO = Math.max(2, (r.opt / d.maxMs) * 100).toFixed(2);
@@ -1109,11 +1272,42 @@
             </div>
             <div class="bench-metric">
               <div class="bench-speedup">${r.speedup}</div>
-              <div class="bench-vs${r.win ? ' win' : ''}">${r.vs}</div>
+              <div class="bench-vs${r.win ? ' win' : ''}">${r.vs[currentLang]}</div>
             </div>
           </div>
         `;
       }).join('');
+    }
+
+    function applyLang(lang) {
+      currentLang = lang === 'zh' ? 'zh' : 'en';
+      document.documentElement.lang = currentLang === 'zh' ? 'zh-CN' : 'en';
+      const dict = I18N[currentLang];
+
+      document.querySelectorAll('[data-i18n]').forEach((el) => {
+        const k = el.getAttribute('data-i18n');
+        if (dict[k] !== undefined) el.textContent = dict[k];
+      });
+      document.querySelectorAll('[data-i18n-html]').forEach((el) => {
+        const k = el.getAttribute('data-i18n-html');
+        if (dict[k] !== undefined) el.innerHTML = dict[k];
+      });
+
+      promptPre.textContent = dict['inst.prompt'];
+      copyPromptBtn.dataset.copy = dict['inst.prompt'];
+
+      const readmeLink = document.querySelector('[data-i18n="foot.readme"]');
+      if (readmeLink) {
+        readmeLink.href = currentLang === 'zh'
+          ? 'https://github.com/deepkolos/js-v8-turbo-skill/blob/main/README.md'
+          : 'https://github.com/deepkolos/js-v8-turbo-skill/blob/main/README.zh-CN.md';
+      }
+
+      document.querySelectorAll('.lang-btn').forEach((b) => {
+        b.setAttribute('aria-pressed', String(b.dataset.lang === currentLang));
+      });
+
+      renderBench(currentPlatform);
     }
 
     document.querySelectorAll('.tab-btn').forEach((btn) => {
@@ -1124,31 +1318,24 @@
       });
     });
 
-    renderBench('mobile');
+    document.querySelectorAll('.lang-btn').forEach((btn) => {
+      btn.addEventListener('click', () => applyLang(btn.dataset.lang));
+    });
 
-    // Copy buttons
     document.querySelectorAll('[data-copy]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         try {
           await navigator.clipboard.writeText(btn.dataset.copy);
-          const orig = btn.textContent;
-          btn.textContent = 'Copied';
-          setTimeout(() => { btn.textContent = orig; }, 1400);
+          const key = btn.getAttribute('data-i18n');
+          btn.textContent = I18N[currentLang]['btn.copied'];
+          setTimeout(() => {
+            btn.textContent = I18N[currentLang][key] || I18N[currentLang]['btn.copy'];
+          }, 1400);
         } catch {}
       });
     });
 
-    // Video play/pause toggle
-    const video = document.getElementById('introVideo');
-    const toggle = document.getElementById('videoToggle');
-    if (video && toggle) {
-      toggle.addEventListener('click', () => {
-        if (video.paused) { video.play(); toggle.textContent = 'Pause'; }
-        else { video.pause(); toggle.textContent = 'Play'; }
-      });
-      video.addEventListener('play', () => { toggle.textContent = 'Pause'; });
-      video.addEventListener('pause', () => { toggle.textContent = 'Play'; });
-    }
+    applyLang(currentLang);
   </script>
 </body>
 </html>

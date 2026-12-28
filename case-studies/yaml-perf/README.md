@@ -16,11 +16,11 @@ Every single optimization passed the full upstream verification suite with zero 
 
 | Workload | Description | Baseline (ms) | Optimized (ms) | Speedup | Parity |
 | :--- | :--- | ---: | ---: | ---: | :---: |
-| `k8s-parseAll` | Multi-doc Kubernetes manifests (~42 KB JS, 45 docs) | 2.753 | 1.675 | **1.64×** | PASS |
-| `openapi-parse` | Nested OpenAPI 3.1 API specification (~52 KB JS) | 3.828 | 2.552 | **1.50×** | PASS |
-| `lockfile-parse` | Large dependency lockfile map + flow collections (~88 KB JS) | 6.250 | 3.904 | **1.60×** | PASS |
-| `ci-workflow-parse` | CI workflow with multiline block scalars (`\|`, `>`) (~31 KB JS) | 0.978 | 0.630 | **1.55×** | PASS |
-| `openapi-stringify` | Serializing the parsed OpenAPI JS object graph back to YAML | 4.258 | 1.460 | **2.92×** | PASS |
+| `k8s-parseAll` | Multi-doc Kubernetes manifests (~42 KB JS, 45 docs) | 2.753 | 1.675 | **+64%** | PASS |
+| `openapi-parse` | Nested OpenAPI 3.1 API specification (~52 KB JS) | 3.828 | 2.552 | **+50%** | PASS |
+| `lockfile-parse` | Large dependency lockfile map + flow collections (~88 KB JS) | 6.250 | 3.904 | **+60%** | PASS |
+| `ci-workflow-parse` | CI workflow with multiline block scalars (`\|`, `>`) (~31 KB JS) | 0.978 | 0.630 | **+55%** | PASS |
+| `openapi-stringify` | Serializing the parsed OpenAPI JS object graph back to YAML | 4.258 | 1.460 | **+192%** | PASS |
 
 ## V8 Diagnostic Signals Before vs After (`v8-audit.mjs`)
 
