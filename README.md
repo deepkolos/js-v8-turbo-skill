@@ -64,7 +64,9 @@ Run locally (see [`benchmarks/README.md`](benchmarks/README.md) for Node.js & We
 node benchmarks/run-bench.mjs --diagnose
 ```
 
-## Real-World OSS Case Study: `eemeli/yaml` (~316M npm downloads/week)
+## Real-World OSS Case Studies
+
+### 1. `eemeli/yaml` (~316M npm downloads/week)
 
 Applied `v8-natives-perf` to [`eemeli/yaml`](https://github.com/eemeli/yaml) (`528ef30d`), a CPU-intensive pure-JS YAML 1.2 parser/serializer whose JS object graph / AST / custom Schema hook architecture makes a WASM rewrite impractical. All **3,413 upstream tests** (including YAML 1.2 Test Suite & JSONTestSuite) and `eslint` pass with **0 errors / 0 warnings**.
 
@@ -79,6 +81,21 @@ Measured on **Node v22.23.2 (V8 12.4) / Apple M4 Max** (clean V8, 10 ABBA rounds
 | `openapi-stringify` (JS object graph → YAML) | 4.258 ms | 1.460 ms | **2.92×** | PASS |
 
 Full diagnostic breakdown, reproducible benchmark harness, and unified patch: [`case-studies/yaml-perf/README.md`](case-studies/yaml-perf/README.md).
+
+### 2. `fast-xml-parser` (~104M npm downloads/week)
+
+Applied `v8-natives-perf` to [`NaturalIntelligence/fast-xml-parser`](https://github.com/NaturalIntelligence/fast-xml-parser) (`v5.12.2`, `dc321739`), a pure-JS XML parser and validator that directly builds nested JS object graphs with custom hooks, path matchers, and entity decoders. Full TypeScript check, Webpack bundle build, and Jasmine specs (**343 specs**, including the 97.2 MB `large.xml` validation spec) pass with zero functional regressions.
+
+Measured on **Node v22.23.2 (V8 12.4) / Apple M4 Max** (clean V8, 10 ABBA rounds, median `ms/call`):
+
+| Workload | Baseline | Skill-Optimized | Speedup | Parity |
+| :--- | ---: | ---: | ---: | :---: |
+| `catalog-parse-attrs` (160 KB attribute-heavy catalog) | 7.085 ms | 2.790 ms | **2.54×** | PASS |
+| `rss-parse-cdata` (140 KB RSS + CDATA + entities) | 3.271 ms | 1.163 ms | **2.81×** | PASS |
+| `soap-parse-ns` (130 KB namespaced SOAP batch) | 5.634 ms | 2.005 ms | **2.81×** | PASS |
+| `xml-validate` (160 KB `XMLValidator.validate`) | 2.968 ms | 1.333 ms | **2.23×** | PASS |
+
+Full diagnostic breakdown, reproducible benchmark harness, and unified patch: [`case-studies/fast-xml-parser-perf/README.md`](case-studies/fast-xml-parser-perf/README.md).
 
 ## Quick Usage
 
@@ -106,6 +123,10 @@ node skills/v8-natives-perf/scripts/v8-audit.mjs \
 ├── LICENSE
 ├── README.md
 ├── case-studies/
+│   ├── fast-xml-parser-perf/
+│   │   ├── README.md
+│   │   ├── bench-fxp.mjs
+│   │   └── fxp-v8-perf.patch
 │   └── yaml-perf/
 │       ├── README.md
 │       ├── bench-yaml.mjs

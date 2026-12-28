@@ -1,0 +1,1673 @@
+diff --git a/src/util.js b/src/util.js
+index c2c809d..2672a17 100644
+--- a/src/util.js
++++ b/src/util.js
+@@ -22,8 +22,34 @@ export function getAllMatches(string, regex) {
+ }
+ 
+ export const isName = function (string) {
+-  const match = regexName.exec(string);
+-  return !(match === null || typeof match === 'undefined');
++  const len = string.length;
++  if (len === 0) return false;
++  const c0 = string.charCodeAt(0);
++  if (c0 >= 128) return regexName.test(string);
++  if (
++    !(c0 >= 97 && c0 <= 122) && // a-z
++    !(c0 >= 65 && c0 <= 90) &&  // A-Z
++    c0 !== 95 &&                // _
++    c0 !== 58                   // :
++  ) {
++    return false;
++  }
++  for (let i = 1; i < len; i++) {
++    const c = string.charCodeAt(i);
++    if (c >= 128) return regexName.test(string);
++    if (
++      !(c >= 97 && c <= 122) && // a-z
++      !(c >= 65 && c <= 90) &&  // A-Z
++      !(c >= 48 && c <= 57) &&  // 0-9
++      c !== 95 &&               // _
++      c !== 45 &&               // -
++      c !== 46 &&               // .
++      c !== 58                  // :
++    ) {
++      return false;
++    }
++  }
++  return true;
+ }
+ 
+ export function isExist(v) {
+@@ -58,4 +84,6 @@ export const DANGEROUS_PROPERTY_NAMES = [
+   '__lookupSetter__'
+ ];
+ 
+-export const criticalProperties = ["__proto__", "constructor", "prototype"];
+\ No newline at end of file
++export const criticalProperties = ["__proto__", "constructor", "prototype"];
++export const DANGEROUS_PROPERTY_NAMES_SET = new Set(DANGEROUS_PROPERTY_NAMES);
++export const CRITICAL_PROPERTIES_SET = new Set(criticalProperties);
+diff --git a/src/validator.js b/src/validator.js
+index 0f271b8..990243d 100644
+--- a/src/validator.js
++++ b/src/validator.js
+@@ -47,18 +47,14 @@ export function validate(xmlData, options) {
+           closingTag = true;
+           i++;
+         }
+-        //read tagname
+-        let tagName = '';
+-        for (; i < xmlData.length &&
+-          xmlData[i] !== '>' &&
+-          xmlData[i] !== ' ' &&
+-          xmlData[i] !== '\t' &&
+-          xmlData[i] !== '\n' &&
+-          xmlData[i] !== '\r'; i++
+-        ) {
+-          tagName += xmlData[i];
++        //read tagname via slice (no char-by-char concat)
++        const nameStart = i;
++        const xmlLen = xmlData.length;
++        for (; i < xmlLen; i++) {
++          const tc = xmlData.charCodeAt(i);
++          if (tc === 62 || tc === 32 || tc === 9 || tc === 10 || tc === 13) break;
+         }
+-        tagName = tagName.trim();
++        let tagName = xmlData.substring(nameStart, i).trim();
+         //console.log(tagName);
+ 
+         if (tagName[tagName.length - 1] === '/') {
+@@ -139,33 +135,38 @@ export function validate(xmlData, options) {
+           tagFound = true;
+         }
+ 
+-        //skip tag text value
+-        //It may include comments and CDATA value
+-        for (i++; i < xmlData.length; i++) {
+-          if (xmlData[i] === '<') {
+-            if (xmlData[i + 1] === '!') {
+-              //comment or CADATA
++        //skip tag text value (fast charCodeAt scan, O(text_len) — never scans past '<')
++        const xLen = xmlData.length;
++        for (i++; i < xLen; i++) {
++          const c = xmlData.charCodeAt(i);
++          if (c !== 60 && c !== 38) {
++            if (reachedRoot === true && !isWsCode(c)) {
++              return getErrorObject('InvalidXml', "Extra text at the end", getLineNumberForPosition(xmlData, i));
++            }
++            continue;
++          }
++          if (c === 60) { // '<'
++            const c1 = i + 1 < xLen ? xmlData.charCodeAt(i + 1) : -1;
++            if (c1 === 33) { // '!'
+               i++;
+               i = readCommentAndCDATA(xmlData, i);
+               continue;
+-            } else if (xmlData[i + 1] === '?') {
++            } else if (c1 === 63) { // '?'
+               i = readPI(xmlData, ++i);
+               if (i.err) return i;
+             } else {
+               break;
+             }
+-          } else if (xmlData[i] === '&') {
++          } else if (c === 38) { // '&'
+             const afterAmp = validateAmpersand(xmlData, i);
+-            if (afterAmp == -1)
++            if (afterAmp === -1)
+               return getErrorObject('InvalidChar', "char '&' is not expected.", getLineNumberForPosition(xmlData, i));
+             i = afterAmp;
+-          } else {
+-            if (reachedRoot === true && !isWhiteSpace(xmlData[i])) {
+-              return getErrorObject('InvalidXml', "Extra text at the end", getLineNumberForPosition(xmlData, i));
+-            }
++          } else if (reachedRoot === true && !isWsCode(c)) {
++            return getErrorObject('InvalidXml', "Extra text at the end", getLineNumberForPosition(xmlData, i));
+           }
+         } //end of reading tag text value
+-        if (xmlData[i] === '<') {
++        if (i < xLen && xmlData.charCodeAt(i) === 60) {
+           i--;
+         }
+       }
+@@ -219,14 +220,10 @@ function readPI(xmlData, i) {
+ }
+ 
+ function readCommentAndCDATA(xmlData, i) {
+-  if (xmlData.length > i + 5 && xmlData[i + 1] === '-' && xmlData[i + 2] === '-') {
++  if (xmlData.length > i + 5 && xmlData.charCodeAt(i + 1) === 45 && xmlData.charCodeAt(i + 2) === 45) {
+     //comment
+-    for (i += 3; i < xmlData.length; i++) {
+-      if (xmlData[i] === '-' && xmlData[i + 1] === '-' && xmlData[i + 2] === '>') {
+-        i += 2;
+-        break;
+-      }
+-    }
++    const end = xmlData.indexOf('-->', i + 3);
++    return end === -1 ? xmlData.length : end + 2;
+   } else if (
+     xmlData.length > i + 8 &&
+     xmlData[i + 1] === 'D' &&
+@@ -258,12 +255,8 @@ function readCommentAndCDATA(xmlData, i) {
+     xmlData[i + 6] === 'A' &&
+     xmlData[i + 7] === '['
+   ) {
+-    for (i += 8; i < xmlData.length; i++) {
+-      if (xmlData[i] === ']' && xmlData[i + 1] === ']' && xmlData[i + 2] === '>') {
+-        i += 2;
+-        break;
+-      }
+-    }
++    const end = xmlData.indexOf(']]>', i + 8);
++    return end === -1 ? xmlData.length : end + 2;
+   }
+ 
+   return i;
+@@ -278,32 +271,22 @@ const singleQuote = "'";
+  * @param {number} i
+  */
+ function readAttributeStr(xmlData, i) {
+-  let attrStr = '';
+-  let startChar = '';
++  const start = i;
++  const len = xmlData.length;
+   let tagClosed = false;
+-  for (; i < xmlData.length; i++) {
+-    if (xmlData[i] === doubleQuote || xmlData[i] === singleQuote) {
+-      if (startChar === '') {
+-        startChar = xmlData[i];
+-      } else if (startChar !== xmlData[i]) {
+-        //if vaue is enclosed with double quote then single quotes are allowed inside the value and vice versa
+-      } else {
+-        startChar = '';
+-      }
+-    } else if (xmlData[i] === '>') {
+-      if (startChar === '') {
+-        tagClosed = true;
+-        break;
+-      }
++  for (; i < len; i++) {
++    const cc = xmlData.charCodeAt(i);
++    if (cc === 34 || cc === 39) { // '"' or "'"
++      const closeQ = xmlData.indexOf(cc === 34 ? '"' : "'", i + 1);
++      if (closeQ === -1) return false;
++      i = closeQ;
++    } else if (cc === 62) { // '>'
++      tagClosed = true;
++      break;
+     }
+-    attrStr += xmlData[i];
+-  }
+-  if (startChar !== '') {
+-    return false;
+   }
+-
+   return {
+-    value: attrStr,
++    value: i === start ? '' : xmlData.substring(start, i),
+     index: i,
+     tagClosed: tagClosed
+   };
+@@ -341,103 +324,85 @@ function readAttributeStr(xmlData, i) {
+  * old regex produced by failing to match at that position and retrying at
+  * the next one.
+  */
+-function scanAttributeTokens(attrStr) {
+-  const tokens = [];
++function isWsCode(cc) {
++  return cc === 32 || cc === 9 || cc === 10 || cc === 13;
++}
++
++function validateAttributeString(attrStr, options) {
+   const len = attrStr.length;
++  if (len === 0) return true;
++
++  let attrNames = null;
++  let firstAttrName = null;
+   let i = 0;
+ 
+   while (i < len) {
+     const tokenStart = i;
++    while (i < len && isWsCode(attrStr.charCodeAt(i))) i++;
++    if (i >= len) break;
+ 
+-    // Leading whitespace before the name.
+-    while (i < len && isWhiteSpace(attrStr[i])) i++;
+-    if (i >= len) break; // trailing whitespace only — nothing left to read
+-
+-    if (attrStr[i] === '=') {
+-      // No name before this '=' — not a valid attribute start. Move past
++    if (attrStr.charCodeAt(i) === 61) { // stray '='
+       i++;
+       continue;
+     }
+ 
+-    const leadingWs = attrStr.slice(tokenStart, i);
+-
+-    // Attribute name — everything up to the next whitespace or '='.
++    const leadingWsLen = i - tokenStart;
+     const nameStart = i;
+-    while (i < len && !isWhiteSpace(attrStr[i]) && attrStr[i] !== '=') i++;
+-    const name = attrStr.slice(nameStart, i);
++    while (i < len) {
++      const cc = attrStr.charCodeAt(i);
++      if (cc === 61 || isWsCode(cc)) break;
++      i++;
++    }
++    const attrName = attrStr.substring(nameStart, i);
+ 
+-    // Optional whitespace + '='.
+-    let equalsGroup; // whitespace + '=' text, or undefined if absent
++    let hasEquals = false;
+     let j = i;
+-    while (j < len && isWhiteSpace(attrStr[j])) j++;
+-    if (j < len && attrStr[j] === '=') {
+-      equalsGroup = attrStr.slice(i, j + 1);
++    while (j < len && isWsCode(attrStr.charCodeAt(j))) j++;
++    if (j < len && attrStr.charCodeAt(j) === 61) {
++      hasEquals = true;
+       i = j + 1;
+     }
+ 
+-    // Optional whitespace + quoted value.
+-    let quoteChar;
+-    let value;
++    let hasQuoteVal = false;
+     let k = i;
+-    while (k < len && isWhiteSpace(attrStr[k])) k++;
+-    if (k < len && (attrStr[k] === '"' || attrStr[k] === "'")) {
+-      const valueStart = k + 1;
+-      const closeIdx = attrStr.indexOf(attrStr[k], valueStart);
+-      if (closeIdx !== -1) {
+-        quoteChar = attrStr[k];
+-        value = attrStr.slice(valueStart, closeIdx);
+-        i = closeIdx + 1;
++    while (k < len && isWsCode(attrStr.charCodeAt(k))) k++;
++    if (k < len) {
++      const q = attrStr.charCodeAt(k);
++      if (q === 34 || q === 39) {
++        const closeIdx = attrStr.indexOf(q === 34 ? '"' : "'", k + 1);
++        if (closeIdx !== -1) {
++          hasQuoteVal = true;
++          i = closeIdx + 1;
++        }
+       }
+-      // No closing quote found anywhere in the rest of the string — leave
+-      // quoteChar/value undefined, same as the old regex's group failing
+-      // to match a backreference-less run.
+     }
+ 
+-    const token = { startIndex: tokenStart };
+-    token[1] = leadingWs;
+-    token[2] = name;
+-    token[3] = equalsGroup;
+-    token[4] = quoteChar !== undefined ? true : undefined;
+-    token[5] = quoteChar;
+-    token[6] = value;
+-    tokens.push(token);
+-  }
+-
+-  return tokens;
+-}
+-
+-//attr, ="sd", a="amit's", a="sd"b="saf", ab  cd=""
+-
+-function validateAttributeString(attrStr, options) {
+-  //console.log("start:"+attrStr+":end");
+-
+-  //if(attrStr.trim().length === 0) return true; //empty string
+-
+-  const matches = scanAttributeTokens(attrStr);
+-  const attrNames = {};
+-
+-  for (let i = 0; i < matches.length; i++) {
+-    if (matches[i][1].length === 0) {
+-      //nospace before attribute name: a="sd"b="saf"
+-      return getErrorObject('InvalidAttr', "Attribute '" + matches[i][2] + "' has no space in starting.", getPositionFromMatch(matches[i]))
+-    } else if (matches[i][3] !== undefined && matches[i][4] === undefined) {
+-      return getErrorObject('InvalidAttr', "Attribute '" + matches[i][2] + "' is without value.", getPositionFromMatch(matches[i]));
+-    } else if (matches[i][3] === undefined && !options.allowBooleanAttributes) {
+-      //independent attribute: ab
+-      return getErrorObject('InvalidAttr', "boolean attribute '" + matches[i][2] + "' is not allowed.", getPositionFromMatch(matches[i]));
++    const errPos = tokenStart + leadingWsLen;
++    if (leadingWsLen === 0) {
++      return getErrorObject('InvalidAttr', "Attribute '" + attrName + "' has no space in starting.", errPos);
++    } else if (hasEquals && !hasQuoteVal) {
++      return getErrorObject('InvalidAttr', "Attribute '" + attrName + "' is without value.", errPos);
++    } else if (!hasEquals && !options.allowBooleanAttributes) {
++      return getErrorObject('InvalidAttr', "boolean attribute '" + attrName + "' is not allowed.", errPos);
+     }
+-    /* else if(matches[i][6] === undefined){//attribute without value: ab=
+-                    return { err: { code:"InvalidAttr",msg:"attribute " + matches[i][2] + " has no value assigned."}};
+-                } */
+-    const attrName = matches[i][2];
++
+     if (!validateAttrName(attrName)) {
+-      return getErrorObject('InvalidAttr', "Attribute '" + attrName + "' is an invalid name.", getPositionFromMatch(matches[i]));
++      return getErrorObject('InvalidAttr', "Attribute '" + attrName + "' is an invalid name.", errPos);
+     }
+-    if (!Object.prototype.hasOwnProperty.call(attrNames, attrName)) {
+-      //check for duplicate attribute.
++
++    if (firstAttrName === null) {
++      firstAttrName = attrName;
++    } else if (attrNames === null) {
++      if (attrName === firstAttrName) {
++        return getErrorObject('InvalidAttr', "Attribute '" + attrName + "' is repeated.", errPos);
++      }
++      attrNames = Object.create(null);
++      attrNames[firstAttrName] = 1;
++      attrNames[attrName] = 1;
++    } else if (attrNames[attrName] === undefined) {
+       attrNames[attrName] = 1;
+     } else {
+-      return getErrorObject('InvalidAttr', "Attribute '" + attrName + "' is repeated.", getPositionFromMatch(matches[i]));
++      return getErrorObject('InvalidAttr', "Attribute '" + attrName + "' is repeated.", errPos);
+     }
+   }
+ 
+@@ -445,35 +410,42 @@ function validateAttributeString(attrStr, options) {
+ }
+ 
+ function validateNumberAmpersand(xmlData, i) {
+-  let re = /\d/;
+-  if (xmlData[i] === 'x') {
++  const len = xmlData.length;
++  let isHex = false;
++  if (i < len && xmlData.charCodeAt(i) === 120) { // 'x'
+     i++;
+-    re = /[\da-fA-F]/;
++    isHex = true;
+   }
+-  for (; i < xmlData.length; i++) {
+-    if (xmlData[i] === ';')
+-      return i;
+-    if (!xmlData[i].match(re))
+-      break;
++  for (; i < len; i++) {
++    const c = xmlData.charCodeAt(i);
++    if (c === 59) return i; // ';'
++    if (c >= 48 && c <= 57) continue; // 0-9
++    if (isHex && ((c >= 65 && c <= 70) || (c >= 97 && c <= 102))) continue; // A-F, a-f
++    break;
+   }
+   return -1;
+ }
+ 
+ function validateAmpersand(xmlData, i) {
+   // https://www.w3.org/TR/xml/#dt-charref
++  const len = xmlData.length;
+   i++;
+-  if (xmlData[i] === ';')
+-    return -1;
+-  if (xmlData[i] === '#') {
+-    i++;
+-    return validateNumberAmpersand(xmlData, i);
++  if (i >= len) return i;
++  const c0 = xmlData.charCodeAt(i);
++  if (c0 === 59) return -1; // ';'
++  if (c0 === 35) { // '#'
++    return validateNumberAmpersand(xmlData, i + 1);
+   }
+   let count = 0;
+-  for (; i < xmlData.length; i++, count++) {
+-    if (xmlData[i].match(/\w/) && count < 20)
++  for (; i < len; i++, count++) {
++    const c = xmlData.charCodeAt(i);
++    if (
++      count < 20 &&
++      ((c >= 97 && c <= 122) || (c >= 65 && c <= 90) || (c >= 48 && c <= 57) || c === 95)
++    ) {
+       continue;
+-    if (xmlData[i] === ';')
+-      break;
++    }
++    if (c === 59) break; // ';'
+     return -1;
+   }
+   return i;
+diff --git a/src/xmlparser/OptionsBuilder.js b/src/xmlparser/OptionsBuilder.js
+index 0822b99..cc2ebd5 100644
+--- a/src/xmlparser/OptionsBuilder.js
++++ b/src/xmlparser/OptionsBuilder.js
+@@ -9,6 +9,19 @@ const defaultOnDangerousProperty = (name) => {
+ };
+ 
+ 
++export function defaultTagValueProcessor(tagName, val) {
++  return val;
++}
++export function defaultAttributeValueProcessor(attrName, val) {
++  return val;
++}
++export function defaultIsArray() {
++  return false;
++}
++export function defaultUpdateTag(tagName) {
++  return tagName;
++}
++
+ export const defaultOptions = {
+   preserveOrder: false,
+   attributeNamePrefix: '@_',
+@@ -28,15 +41,11 @@ export const defaultOptions = {
+     eNotation: true,
+     unicode: false
+   },
+-  tagValueProcessor: function (tagName, val) {
+-    return val;
+-  },
+-  attributeValueProcessor: function (attrName, val) {
+-    return val;
+-  },
++  tagValueProcessor: defaultTagValueProcessor,
++  attributeValueProcessor: defaultAttributeValueProcessor,
+   stopNodes: [], //nested tags will not be parsed even for errors
+   alwaysCreateTextNode: false,
+-  isArray: () => false,
++  isArray: defaultIsArray,
+   commentPropName: false,
+   unpairedTags: [],
+   processEntities: true,
+@@ -46,9 +55,7 @@ export const defaultOptions = {
+   ignorePiTags: false,
+   transformTagName: false,
+   transformAttributeName: false,
+-  updateTag: function (tagName, jPath, attrs) {
+-    return tagName
+-  },
++  updateTag: defaultUpdateTag,
+   // skipEmptyListItem: false
+   captureMetaData: false,
+   maxNestedTags: 100,
+@@ -160,5 +167,10 @@ export const buildOptions = function (options) {
+     });
+   }
+   //console.debug(built.processEntities)
++  built._hasCustomTagValueProcessor = built.tagValueProcessor !== defaultTagValueProcessor;
++  built._hasCustomAttrValueProcessor = built.attributeValueProcessor !== defaultAttributeValueProcessor;
++  built._hasCustomIsArray = built.isArray !== defaultIsArray;
++  built._hasCustomUpdateTag = built.updateTag !== defaultUpdateTag;
++  built._hasIgnoreAttributesFn = typeof built.ignoreAttributes === 'function' || (Array.isArray(built.ignoreAttributes) && built.ignoreAttributes.length > 0);
+   return built;
+ };
+\ No newline at end of file
+diff --git a/src/xmlparser/OrderedObjParser.js b/src/xmlparser/OrderedObjParser.js
+index 2cd0362..8dc9147 100644
+--- a/src/xmlparser/OrderedObjParser.js
++++ b/src/xmlparser/OrderedObjParser.js
+@@ -1,7 +1,7 @@
+ 'use strict';
+ ///@ts-check
+ 
+-import { getAllMatches, isExist, DANGEROUS_PROPERTY_NAMES, criticalProperties } from '../util.js';
++import { getAllMatches, isExist, DANGEROUS_PROPERTY_NAMES_SET, CRITICAL_PROPERTIES_SET } from '../util.js';
+ import xmlNode from './xmlNode.js';
+ import DocTypeReader from './DocTypeReader.js';
+ import toNumber from "strnum";
+@@ -88,6 +88,7 @@ export default class OrderedObjParser {
+     this.entityExpansionCount = 0;
+     this.currentExpandedLength = 0;
+     this.doctypefound = false;
++    this._pendingXmlVersion = 1.0;
+     let namedEntities = { ...XML };
+     if (this.options.entityDecoder) {
+       this.entityDecoder = this.options.entityDecoder
+@@ -134,6 +135,17 @@ export default class OrderedObjParser {
+       }
+       this.stopNodeExpressionsSet.seal();
+     }
++
++    const pe = this.options.processEntities;
++    this.needsMatcher = Boolean(
++      this.stopNodeExpressionsSet.size > 0 ||
++      this.options._hasCustomTagValueProcessor ||
++      this.options._hasCustomAttrValueProcessor ||
++      this.options._hasCustomUpdateTag ||
++      this.options._hasIgnoreAttributesFn ||
++      this.options.unpairedTagsSet.size > 0 ||
++      (pe && (pe.allowedTags || pe.tagFilter))
++    );
+   }
+ 
+ }
+@@ -155,23 +167,27 @@ function parseTextData(val, tagName, jPath, dontTrim, hasAttributes, isLeafNode,
+       val = val.trim();
+     }
+     if (val.length > 0) {
+-      if (!escapeEntities) val = this.replaceEntitiesValue(val, tagName, jPath);
+-
+-      // Pass jPath string or matcher based on options.jPath setting
+-      const jPathOrMatcher = options.jPath ? jPath.toString() : jPath;
+-      const newval = options.tagValueProcessor(tagName, val, jPathOrMatcher, hasAttributes, isLeafNode);
+-      if (newval === null || newval === undefined) {
+-        //don't parse
+-        return val;
+-      } else if (typeof newval !== typeof val || newval !== val) {
+-        //overwrite
+-        return newval;
+-      } else if (options.trimValues) {
+-        return parseValue(val, options.parseTagValue, options.numberParseOptions);
++      if (!escapeEntities && val.includes('&')) {
++        val = this.replaceEntitiesValue(val, tagName, jPath);
++      }
++
++      if (options._hasCustomTagValueProcessor) {
++        const jPathOrMatcher = options.jPath ? jPath.toString() : jPath;
++        const newval = options.tagValueProcessor(tagName, val, jPathOrMatcher, hasAttributes, isLeafNode);
++        if (newval === null || newval === undefined) {
++          return val;
++        } else if (typeof newval !== typeof val || newval !== val) {
++          return newval;
++        }
++      }
++
++      if (!options.parseTagValue) return val;
++      if (options.trimValues) {
++        return parseValue(val, true, options.numberParseOptions);
+       } else {
+         const trimmedVal = val.trim();
+         if (trimmedVal === val) {
+-          return parseValue(val, options.parseTagValue, options.numberParseOptions);
++          return parseValue(val, true, options.numberParseOptions);
+         } else {
+           return val;
+         }
+@@ -182,13 +198,18 @@ function parseTextData(val, tagName, jPath, dontTrim, hasAttributes, isLeafNode,
+ 
+ function resolveNameSpace(tagname) {
+   if (this.options.removeNSPrefix) {
+-    const tags = tagname.split(':');
+-    const prefix = tagname.charAt(0) === '/' ? '/' : '';
+-    if (tags[0] === 'xmlns') {
++    const colonIdx = tagname.indexOf(':');
++    if (colonIdx === -1) {
++      return tagname === 'xmlns' ? '' : tagname;
++    }
++    if (colonIdx === 5 && tagname.startsWith('xmlns')) {
+       return '';
+     }
+-    if (tags.length === 2) {
+-      tagname = prefix + tags[1];
++    // Preserve exact split(':').length === 2 behavior (only strip when exactly one ':')
++    if (tagname.indexOf(':', colonIdx + 1) === -1) {
++      return tagname.charCodeAt(0) === 47
++        ? '/' + tagname.substring(colonIdx + 1)
++        : tagname.substring(colonIdx + 1);
+     }
+   }
+   return tagname;
+@@ -205,74 +226,157 @@ function attrValue(match) {
+   return match[3] !== undefined ? match[3] : match[4];
+ }
+ 
++function isAsciiWs(cc) {
++  return cc === 32 || cc === 9 || cc === 10 || cc === 13 || cc === 12 || cc === 11;
++}
++
+ function buildAttributesMap(attrStr, jPath, tagName, force = false) {
+   const options = this.options;
+   if (force === true || (options.ignoreAttributes !== true && typeof attrStr === 'string')) {
+-    // attrStr = attrStr.replace(/\r?\n/g, ' ');
+-    //attrStr = attrStr || attrStr.trim();
++    const strLen = attrStr.length;
++    if (strLen === 0) return;
++
++    const removeNS = options.removeNSPrefix;
++    const trimValues = options.trimValues;
++    const prefix = options.attributeNamePrefix;
++    const transformAttrName = options.transformAttributeName;
++    const parseAttrVal = options.parseAttributeValue;
++    const numOpts = options.numberParseOptions;
++    const allowBool = options.allowBooleanAttributes;
++    const hasCustomProc = options._hasCustomAttrValueProcessor;
++    const hasIgnoreFn = options._hasIgnoreAttributesFn;
++
++    // Fast single-pass path when matcher doesn't need rawAttrs update (99% of parses)
++    if (!this.needsMatcher) {
++      const attrs = {};
++      let hasAttrs = false;
++      let i = 0;
++
++      while (i < strLen) {
++        // Skip whitespace and stray '='
++        while (i < strLen) {
++          const cc = attrStr.charCodeAt(i);
++          if (cc !== 61 && !isAsciiWs(cc)) break;
++          i++;
++        }
++        if (i >= strLen) break;
++
++        const nameStart = i;
++        while (i < strLen) {
++          const cc = attrStr.charCodeAt(i);
++          if (cc === 61 || isAsciiWs(cc)) break;
++          i++;
++        }
++        const rawKey = attrStr.substring(nameStart, i);
++
++        // Skip whitespace after name
++        while (i < strLen && isAsciiWs(attrStr.charCodeAt(i))) i++;
++
++        let val;
++        if (i < strLen && attrStr.charCodeAt(i) === 61) { // '='
++          let j = i + 1;
++          while (j < strLen && isAsciiWs(attrStr.charCodeAt(j))) j++;
++          if (j < strLen) {
++            const q = attrStr.charCodeAt(j);
++            if (q === 34 || q === 39) { // '"' or "'"
++              const closeQ = attrStr.indexOf(q === 34 ? '"' : "'", j + 1);
++              if (closeQ !== -1) {
++                val = attrStr.substring(j + 1, closeQ);
++                i = closeQ + 1;
++              }
++            }
++          }
++        }
++
++        const attrName = removeNS ? this.resolveNameSpace(rawKey) : rawKey;
++        if (attrName.length) {
++          let aName = prefix ? prefix + attrName : attrName;
++          if (transformAttrName) aName = transformAttrName(aName);
++          aName = sanitizeName(aName, options);
++
++          if (val !== undefined) {
++            if (trimValues) val = val.trim();
++            if (val.includes('&')) {
++              val = this.replaceEntitiesValue(val, tagName, this.readonlyMatcher);
++            }
++            attrs[aName] = parseAttrVal ? parseValue(val, true, numOpts) : val;
++            hasAttrs = true;
++          } else if (allowBool) {
++            attrs[aName] = true;
++            hasAttrs = true;
++          }
++        }
++      }
++
++      if (!hasAttrs) return;
++      if (options.attributesGroupName && !options.preserveOrder) {
++        const attrCollection = {};
++        attrCollection[options.attributesGroupName] = attrs;
++        return attrCollection;
++      }
++      return attrs;
++    }
+ 
++    // Full two-pass path when matcher / callbacks / ignoreAttributesFn are active
+     const matches = getAllMatches(attrStr, attrsRegx);
+-    const len = matches.length; //don't make it inline
++    const len = matches.length;
++    if (len === 0) return;
+     const attrs = {};
+-
+-    // Pre-process values once: trim + entity replacement
+-    // Reused in both matcher update and second pass
++    const attrNames = new Array(len);
+     const processedVals = new Array(len);
+     let hasRawAttrs = false;
+     const rawAttrsForMatcher = {};
+ 
+     for (let i = 0; i < len; i++) {
+-      const attrName = this.resolveNameSpace(matches[i][1]);
+-      const oldVal = attrValue(matches[i]);
++      const m = matches[i];
++      const attrName = removeNS ? this.resolveNameSpace(m[1]) : m[1];
++      attrNames[i] = attrName;
++      const oldVal = attrValue(m);
+ 
+       if (attrName.length && oldVal !== undefined) {
+         let val = oldVal;
+-        if (options.trimValues) val = val.trim();
+-        val = this.replaceEntitiesValue(val, tagName, this.readonlyMatcher);
++        if (trimValues) val = val.trim();
++        if (val.includes('&')) {
++          val = this.replaceEntitiesValue(val, tagName, this.readonlyMatcher);
++        }
+         processedVals[i] = val;
+-
+         rawAttrsForMatcher[attrName] = val;
+         hasRawAttrs = true;
+       }
+     }
+ 
+-    // Update matcher ONCE before second pass, if applicable
+     if (hasRawAttrs && typeof jPath === 'object' && jPath.updateCurrent) {
+       jPath.updateCurrent(rawAttrsForMatcher);
+     }
+ 
+-    // Hoist toString() once — path doesn't change during attribute processing
+     const jPathStr = options.jPath ? jPath.toString() : this.readonlyMatcher;
+ 
+-    // Second pass: apply processors, build final attrs
+     let hasAttrs = false;
+     for (let i = 0; i < len; i++) {
+-      const attrName = this.resolveNameSpace(matches[i][1]);
+-
+-      if (this.ignoreAttributesFn(attrName, jPathStr)) continue;
+-
+-      let aName = options.attributeNamePrefix + attrName;
++      const attrName = attrNames[i];
++      if (hasIgnoreFn && this.ignoreAttributesFn(attrName, jPathStr)) continue;
+ 
+       if (attrName.length) {
+-        if (options.transformAttributeName) {
+-          aName = options.transformAttributeName(aName);
+-        }
++        let aName = prefix ? prefix + attrName : attrName;
++        if (transformAttrName) aName = transformAttrName(aName);
+         aName = sanitizeName(aName, options);
+ 
+-        if (attrValue(matches[i]) !== undefined) {
+-          // Reuse already-processed value — no double entity replacement
+-          const oldVal = processedVals[i];
+-
+-          const newVal = options.attributeValueProcessor(attrName, oldVal, jPathStr);
+-          if (newVal === null || newVal === undefined) {
+-            attrs[aName] = oldVal;
+-          } else if (typeof newVal !== typeof oldVal || newVal !== oldVal) {
+-            attrs[aName] = newVal;
++        const oldVal = processedVals[i];
++        if (oldVal !== undefined) {
++          if (hasCustomProc) {
++            const newVal = options.attributeValueProcessor(attrName, oldVal, jPathStr);
++            if (newVal === null || newVal === undefined) {
++              attrs[aName] = oldVal;
++            } else if (typeof newVal !== typeof oldVal || newVal !== oldVal) {
++              attrs[aName] = newVal;
++            } else {
++              attrs[aName] = parseValue(oldVal, parseAttrVal, numOpts);
++            }
+           } else {
+-            attrs[aName] = parseValue(oldVal, options.parseAttributeValue, options.numberParseOptions);
++            attrs[aName] = parseAttrVal ? parseValue(oldVal, true, numOpts) : oldVal;
+           }
+           hasAttrs = true;
+-        } else if (options.allowBooleanAttributes) {
++        } else if (allowBool) {
+           attrs[aName] = true;
+           hasAttrs = true;
+         }
+@@ -291,64 +395,95 @@ function buildAttributesMap(attrStr, jPath, tagName, force = false) {
+ }
+ const parseXml = function (xmlData) {
+   const options = this.options;
++  const needsMatcher = this.needsMatcher;
+   const crlfPositions = options.captureMetaData ? [] : undefined;
+-  xmlData = xmlData.replace(/\r\n?/g, options.captureMetaData ? (newline, index) => {
+-    if (newline.length === 2) {
+-      // Store the position after earlier CRLF pairs have been normalized.
+-      crlfPositions.push(index - crlfPositions.length);
+-    }
+-    return "\n";
+-  } : "\n");
++  if (xmlData.includes('\r')) {
++    xmlData = xmlData.replace(/\r\n?/g, options.captureMetaData ? (newline, index) => {
++      if (newline.length === 2) {
++        // Store the position after earlier CRLF pairs have been normalized.
++        crlfPositions.push(index - crlfPositions.length);
++      }
++      return "\n";
++    } : "\n");
++  }
+   const xmlObj = new xmlNode('!xml');
+   let currentNode = xmlObj;
+   let textData = "";
+ 
+-  // Reset matcher for new document
+-  this.matcher.reset();
++  // Reset state for new document (safe when reusing OrderedObjParser instance)
++  this.tagsNodeStack.length = 0;
++  this.isCurrentNodeStopNode = false;
++  if (needsMatcher) this.matcher.reset();
+   this.entityDecoder.reset();
+ 
+   // Reset entity expansion counters for this document
+   this.entityExpansionCount = 0;
+   this.currentExpandedLength = 0;
+   this.doctypefound = false;
+-  const docTypeReader = new DocTypeReader(options.processEntities);
++  this._pendingXmlVersion = 1.0;
++  let docTypeReader = null;
+   const xmlLen = xmlData.length;
+-  for (let i = 0; i < xmlLen; i++) {//for each char in XML data
+-    const ch = xmlData[i];
+-    if (ch === '<') {
++  const hasUnpaired = options.unpairedTagsSet.size > 0;
++  const captureMeta = options.captureMetaData;
++  const hasTransformTag = Boolean(options.transformTagName);
++  const trimValues = options.trimValues;
++  for (let i = 0; i < xmlLen; i++) {//for each tag/text segment in XML data
++    if (xmlData.charCodeAt(i) === 60) { // '<'
+       // const nextIndex = i+1;
+       // const _2ndChar = xmlData[nextIndex];
+       const c1 = xmlData.charCodeAt(i + 1);
+       if (c1 === 47) {//Closing Tag '/'
+-        const closeIndex = findClosingIndex(xmlData, ">", i, "Closing Tag is not closed.")
+-        let tagName = xmlData.substring(i + 2, closeIndex).trim();
+-
+-        if (options.removeNSPrefix) {
+-          const colonIndex = tagName.indexOf(":");
+-          if (colonIndex !== -1) {
+-            tagName = tagName.substr(colonIndex + 1);
++        const closeIndex = xmlData.indexOf(">", i + 2);
++        if (closeIndex === -1) throw new Error("Closing Tag is not closed.");
++
++        if (hasUnpaired || hasTransformTag) {
++          let tagName = xmlData.substring(i + 2, closeIndex).trim();
++          if (options.removeNSPrefix) {
++            const colonIndex = tagName.indexOf(":");
++            if (colonIndex !== -1) {
++              tagName = tagName.substring(colonIndex + 1);
++            }
++          }
++          if (hasTransformTag) {
++            tagName = transformTagName(options.transformTagName, tagName, "", options).tagName;
++          } else {
++            tagName = sanitizeName(tagName, options);
++          }
++          if (currentNode && textData) {
++            textData = this.saveTextToParentTag(textData, currentNode, this.readonlyMatcher);
++          }
++          if (hasUnpaired) {
++            const lastTagName = this.matcher.getCurrentTag();
++            if (tagName && options.unpairedTagsSet.has(tagName)) {
++              throw new Error(`Unpaired tag can not be used as closing tag: </${tagName}>`);
++            }
++            if (lastTagName && options.unpairedTagsSet.has(lastTagName)) {
++              this.matcher.pop();
++              this.tagsNodeStack.pop();
++            }
++          }
++        } else {
++          // Fast path: check critical security names without allocating a string for normal closing tags
++          let s = i + 2;
++          let e = closeIndex;
++          while (s < e && isAsciiWs(xmlData.charCodeAt(s))) s++;
++          while (e > s && isAsciiWs(xmlData.charCodeAt(e - 1))) e--;
++          const tLen = e - s;
++          if (tLen >= 9 && tLen <= 11) {
++            const tc0 = xmlData.charCodeAt(s);
++            if (tc0 === 95 || tc0 === 99 || tc0 === 112) {
++              sanitizeName(xmlData.substring(s, e), options);
++            }
++          }
++          if (currentNode && textData) {
++            textData = this.saveTextToParentTag(textData, currentNode, this.readonlyMatcher);
+           }
+         }
+ 
+-        tagName = transformTagName(options.transformTagName, tagName, "", options).tagName;
+-
+-        if (currentNode) {
+-          textData = this.saveTextToParentTag(textData, currentNode, this.readonlyMatcher);
+-        }
+-
+-        //check if last tag of nested tag was unpaired tag
+-        const lastTagName = this.matcher.getCurrentTag();
+-        if (tagName && options.unpairedTagsSet.has(tagName)) {
+-          throw new Error(`Unpaired tag can not be used as closing tag: </${tagName}>`);
+-        }
+-        if (lastTagName && options.unpairedTagsSet.has(lastTagName)) {
+-          // Pop the unpaired tag
++        if (needsMatcher) {
+           this.matcher.pop();
+-          this.tagsNodeStack.pop();
++          this.isCurrentNodeStopNode = false;
+         }
+-        // Pop the closing tag
+-        this.matcher.pop();
+-        this.isCurrentNodeStopNode = false; // Reset flag when closing tag
+ 
+         //a closing tag with no matching opening tag leaves the stack empty
+         currentNode = this.tagsNodeStack.pop() || xmlObj;//avoid recursion, set the parent tag scope
+@@ -368,7 +503,8 @@ const parseXml = function (xmlData) {
+         if (attsMap) {
+           const ver = attsMap[this.options.attributeNamePrefix + "version"];
+           this.entityDecoder.setXmlVersion(Number(ver) || 1.0);
+-          docTypeReader.setXmlVersion(Number(ver) || 1.0);
++          if (docTypeReader) docTypeReader.setXmlVersion(Number(ver) || 1.0);
++          else this._pendingXmlVersion = Number(ver) || 1.0;
+         }
+         if ((options.ignoreDeclaration && tagData.tagName === "?xml") || options.ignorePiTags) {
+           //do nothing
+@@ -407,6 +543,7 @@ const parseXml = function (xmlData) {
+         && xmlData.charCodeAt(i + 2) === 68) { //'!D'
+         if (this.doctypefound) throw new Error("Multiple DOCTYPE declarations found.");
+         this.doctypefound = true;
++        if (!docTypeReader) { docTypeReader = new DocTypeReader(options.processEntities); if (this._pendingXmlVersion) docTypeReader.setXmlVersion(this._pendingXmlVersion); }
+         const result = docTypeReader.readDocType(xmlData, i);
+         this.entityDecoder.addInputEntities(result.entities);
+         i = result.i;
+@@ -444,7 +581,11 @@ const parseXml = function (xmlData) {
+         let attrExpPresent = result.attrExpPresent;
+         let closeIndex = result.closeIndex;
+ 
+-        ({ tagName, tagExp } = transformTagName(options.transformTagName, tagName, tagExp, options));
++        if (hasTransformTag) {
++          ({ tagName, tagExp } = transformTagName(options.transformTagName, tagName, tagExp, options));
++        } else {
++          tagName = sanitizeName(tagName, options);
++        }
+ 
+         if (options.strictReservedNames &&
+           (tagName === options.commentPropName
+@@ -473,13 +614,15 @@ const parseXml = function (xmlData) {
+         // Clean up self-closing syntax BEFORE processing attributes
+         // This is where tagExp gets the trailing / removed
+         let isSelfClosing = false;
+-        if (tagExp.length > 0 && tagExp.lastIndexOf("/") === tagExp.length - 1) {
++        const teLen = tagExp.length;
++        if (teLen > 0 && tagExp.charCodeAt(teLen - 1) === 47) { // '/'
+           isSelfClosing = true;
+-          if (tagName[tagName.length - 1] === "/") {
+-            tagName = tagName.substr(0, tagName.length - 1);
++          const tnLen = tagName.length;
++          if (tnLen > 0 && tagName.charCodeAt(tnLen - 1) === 47) {
++            tagName = tagName.substring(0, tnLen - 1);
+             tagExp = tagName;
+           } else {
+-            tagExp = tagExp.substr(0, tagExp.length - 1);
++            tagExp = tagExp.substring(0, teLen - 1);
+           }
+ 
+           // Re-check attrExpPresent after cleaning
+@@ -488,33 +631,18 @@ const parseXml = function (xmlData) {
+ 
+         // Now process attributes with CLEAN tagExp (no trailing /)
+         let prefixedAttrs = null;
+-        let rawAttrs = {};
+-        let namespace = undefined;
+-
+-        // Extract namespace from rawTagName
+-        namespace = extractNamespace(rawTagName);
+ 
+-        // Push tag to matcher FIRST (with empty attrs for now) so callbacks see correct path
+-        if (tagName !== xmlObj.tagname) {
++        if (needsMatcher && tagName !== '!xml') {
++          const namespace = extractNamespace(rawTagName);
+           this.matcher.push(tagName, {}, namespace);
+         }
+ 
+-        // Now build attributes - callbacks will see correct matcher state
+         if (tagName !== tagExp && attrExpPresent) {
+-          // Build attributes (returns prefixed attributes for the tree)
+-          // Note: buildAttributesMap now internally updates the matcher with raw attributes
+           prefixedAttrs = this.buildAttributesMap(tagExp, this.matcher, tagName);
+-
+-          if (prefixedAttrs) {
+-            // Extract raw attributes (without prefix) for our use
+-            //TODO: seems a performance overhead
+-            rawAttrs = extractRawAttributes(prefixedAttrs, options);
+-          }
+         }
+ 
+-        // Now check if this is a stop node (after attributes are set)
+-        if (tagName !== xmlObj.tagname) {
+-          this.isCurrentNodeStopNode = this.isItStopNode();
++        if (this.stopNodeExpressionsSet.size > 0 && tagName !== '!xml') {
++          this.isCurrentNodeStopNode = this.matcher.matchesAny(this.stopNodeExpressionsSet);
+         }
+ 
+         const startIndex = options.captureMetaData ? getOriginalIndex(i, crlfPositions) : i;
+@@ -558,7 +686,11 @@ const parseXml = function (xmlData) {
+         } else {
+           //selfClosing tag
+           if (isSelfClosing) {
+-            ({ tagName, tagExp } = transformTagName(options.transformTagName, tagName, tagExp, options));
++            if (hasTransformTag) {
++              ({ tagName, tagExp } = transformTagName(options.transformTagName, tagName, tagExp, options));
++            } else {
++              tagName = sanitizeName(tagName, options);
++            }
+ 
+             const childNode = new xmlNode(tagName);
+             if (prefixedAttrs) {
+@@ -566,11 +698,13 @@ const parseXml = function (xmlData) {
+             }
+             this.addChild(currentNode, childNode, this.readonlyMatcher, startIndex);
+ 
+-            if (options.captureMetaData) {
++            if (captureMeta) {
+               currentNode.addEndIndex(getOriginalIndex(closeIndex + 1, crlfPositions));
+             }
+-            this.matcher.pop(); // Pop self-closing tag
+-            this.isCurrentNodeStopNode = false; // Reset flag
++            if (needsMatcher) {
++              this.matcher.pop();
++              this.isCurrentNodeStopNode = false;
++            }
+           }
+           else if (options.unpairedTagsSet.has(tagName)) {//unpaired tag
+             const childNode = new xmlNode(tagName);
+@@ -607,7 +741,24 @@ const parseXml = function (xmlData) {
+         }
+       }
+     } else {
+-      textData += xmlData[i];
++      const nextLt = xmlData.indexOf('<', i);
++      const endPos = nextLt === -1 ? xmlLen : nextLt;
++      if (textData === '' && trimValues) {
++        let p = i;
++        while (p < endPos) {
++          const tc = xmlData.charCodeAt(p);
++          if (tc !== 32 && tc !== 10 && tc !== 9 && tc !== 13) break;
++          p++;
++        }
++        if (p < endPos) {
++          textData = xmlData.substring(p, endPos);
++        }
++      } else {
++        const seg = xmlData.substring(i, endPos);
++        textData = textData ? textData + seg : seg;
++      }
++      if (nextLt === -1) break;
++      i = nextLt - 1;
+     }
+   }
+   return xmlObj.child;
+@@ -625,16 +776,21 @@ function getOriginalIndex(index, crlfPositions) {
+ }
+ 
+ function addChild(currentNode, childNode, matcher, startIndex) {
+-  // unset startIndex if not requested
+-  if (!this.options.captureMetaData) startIndex = undefined;
++  const options = this.options;
++  if (!options.captureMetaData) startIndex = undefined;
++
++  if (!options._hasCustomUpdateTag) {
++    currentNode.addChild(childNode, startIndex);
++    return;
++  }
+ 
+-  // Pass jPath string or matcher based on options.jPath setting
+-  const jPathOrMatcher = this.options.jPath ? matcher.toString() : matcher;
+-  const result = this.options.updateTag(childNode.tagname, jPathOrMatcher, childNode[":@"])
++  const jPathOrMatcher = options.jPath ? matcher.toString() : matcher;
++  if (childNode[":@"] === null) childNode[":@"] = Object.create(null);
++  const result = options.updateTag(childNode.tagname, jPathOrMatcher, childNode[":@"]);
+   if (result === false) {
+     //do nothing
+   } else if (typeof result === "string") {
+-    childNode.tagname = result
++    childNode.tagname = result;
+     currentNode.addChild(childNode, startIndex);
+   } else {
+     currentNode.addChild(childNode, startIndex);
+@@ -685,7 +841,7 @@ function saveTextToParentTag(textData, parentNode, matcher, isLeafNode) {
+       parentNode.tagname,
+       matcher,
+       false,
+-      parentNode[":@"] ? Object.keys(parentNode[":@"]).length !== 0 : false,
++      parentNode[":@"] !== null,
+       isLeafNode);
+ 
+     if (textData !== undefined && textData !== "")
+@@ -725,21 +881,14 @@ function tagExpWithClosingIndex(xmlData, i, closingChar = ">") {
+     const code = xmlData.charCodeAt(index);
+ 
+     if (code === 34 || code === 39) { // " or '
+-      // Skip the quoted value in one step: nothing inside it can close the tag
+-      index = xmlData.indexOf(xmlData[index], index + 1);
++      index = xmlData.indexOf(code === 34 ? '"' : "'", index + 1);
+       if (index === -1) return;
+     } else if (code === closeCode0) {
+-      if (closeCode1 !== -1) {
+-        if (xmlData.charCodeAt(index + 1) === closeCode1) {
+-          result += xmlData.substring(segmentStart, index);
+-          return { data: result, index };
+-        }
+-      } else {
+-        result += xmlData.substring(segmentStart, index);
+-        return { data: result, index };
++      if (closeCode1 === -1 || (index + 1 < len && xmlData.charCodeAt(index + 1) === closeCode1)) {
++        const seg = xmlData.substring(segmentStart, index);
++        return { data: result ? result + seg : seg, index };
+       }
+     } else if (code === 9) { // \t - only replace with space outside attribute values
+-      // Flush accumulated segment, add space, start new segment
+       result += xmlData.substring(segmentStart, index) + ' ';
+       segmentStart = index + 1;
+     }
+@@ -762,34 +911,68 @@ function findClosingChar(xmlData, char, i, errMsg) {
+ }
+ 
+ function readTagExp(xmlData, i, removeNSPrefix, closingChar = ">") {
+-  const result = tagExpWithClosingIndex(xmlData, i + 1, closingChar);
+-  if (!result) return;
+-  let tagExp = result.data;
+-  const closeIndex = result.index;
+-  const separatorIndex = tagExp.search(/\s/);
+-  let tagName = tagExp;
++  const len = xmlData.length;
++  const start = i + 1;
++  const closeCode0 = closingChar.charCodeAt(0);
++  const closeCode1 = closingChar.length > 1 ? closingChar.charCodeAt(1) : -1;
++
++  let result = '';
++  let segmentStart = start;
++  let closeIndex = -1;
++
++  for (let index = start; index < len; index++) {
++    const code = xmlData.charCodeAt(index);
++    if (code === 34 || code === 39) {
++      index = xmlData.indexOf(code === 34 ? '"' : "'", index + 1);
++      if (index === -1) return;
++    } else if (code === closeCode0) {
++      if (closeCode1 === -1 || (index + 1 < len && xmlData.charCodeAt(index + 1) === closeCode1)) {
++        closeIndex = index;
++        break;
++      }
++    } else if (code === 9) {
++      result += xmlData.substring(segmentStart, index) + ' ';
++      segmentStart = index + 1;
++    }
++  }
++  if (closeIndex === -1) return;
++
++  const fullData = result ? result + xmlData.substring(segmentStart, closeIndex) : xmlData.substring(segmentStart, closeIndex);
++  const fullLen = fullData.length;
++  let separatorIndex = -1;
++  for (let s = 0; s < fullLen; s++) {
++    const sc = fullData.charCodeAt(s);
++    if (sc === 32 || sc === 9 || sc === 10 || sc === 13 || sc === 12 || sc === 11) {
++      separatorIndex = s;
++      break;
++    }
++  }
++  let tagName = fullData;
++  let tagExp = fullData;
+   let attrExpPresent = true;
+-  if (separatorIndex !== -1) {//separate tag name and attributes expression
+-    tagName = tagExp.substring(0, separatorIndex);
+-    tagExp = tagExp.substring(separatorIndex + 1).trimStart();
++  if (separatorIndex !== -1) {
++    tagName = fullData.substring(0, separatorIndex);
++    let aStart = separatorIndex + 1;
++    while (aStart < fullLen && isAsciiWs(fullData.charCodeAt(aStart))) aStart++;
++    tagExp = aStart === separatorIndex + 1 ? fullData.substring(aStart) : fullData.substring(aStart);
+   }
+ 
+   const rawTagName = tagName;
+   if (removeNSPrefix) {
+     const colonIndex = tagName.indexOf(":");
+     if (colonIndex !== -1) {
+-      tagName = tagName.substr(colonIndex + 1);
+-      attrExpPresent = tagName !== result.data.substr(colonIndex + 1);
++      tagName = tagName.substring(colonIndex + 1);
++      attrExpPresent = separatorIndex !== -1;
+     }
+   }
+ 
+   return {
+-    tagName: tagName,
+-    tagExp: tagExp,
+-    closeIndex: closeIndex,
+-    attrExpPresent: attrExpPresent,
+-    rawTagName: rawTagName,
+-  }
++    tagName,
++    tagExp,
++    closeIndex,
++    attrExpPresent,
++    rawTagName,
++  };
+ }
+ /**
+  * find paired tag for a stop node
+@@ -865,11 +1048,22 @@ function readStopNodeData(xmlData, tagName, i) {
+ 
+ function parseValue(val, shouldParse, options) {
+   if (shouldParse && typeof val === 'string') {
+-    //console.log(options)
+     const newval = val.trim();
+-    if (newval === 'true') return true;
+-    else if (newval === 'false') return false;
+-    else return toNumber(val, options);
++    const len = newval.length;
++    if (len === 0) return val;
++    const c0 = newval.charCodeAt(0);
++    if (c0 === 116 && newval === 'true') return true;   // 't'
++    if (c0 === 102 && newval === 'false') return false; // 'f'
++    if (
++      (c0 >= 48 && c0 <= 57) || // 0-9
++      c0 === 45 ||              // -
++      c0 === 43 ||              // +
++      c0 === 46 ||              // .
++      (options && options.unicode && c0 >= 128)
++    ) {
++      return toNumber(val, options);
++    }
++    return val;
+   } else {
+     if (isExist(val)) {
+       return val;
+@@ -904,10 +1098,21 @@ function transformTagName(fn, tagName, tagExp, options) {
+ 
+ 
+ function sanitizeName(name, options) {
+-  if (criticalProperties.includes(name)) {
+-    throw new Error(`[SECURITY] Invalid name: "${name}" is a reserved JavaScript keyword that could cause prototype pollution`);
+-  } else if (DANGEROUS_PROPERTY_NAMES.includes(name)) {
+-    return options.onDangerousProperty(name);
++  const len = name.length;
++  if (len >= 7 && len <= 17) {
++    const c0 = name.charCodeAt(0);
++    if (c0 === 95 || c0 === 99 || c0 === 112) { // '_', 'c', 'p'
++      if (CRITICAL_PROPERTIES_SET.has(name)) {
++        throw new Error(`[SECURITY] Invalid name: "${name}" is a reserved JavaScript keyword that could cause prototype pollution`);
++      }
++      if (DANGEROUS_PROPERTY_NAMES_SET.has(name)) {
++        return options.onDangerousProperty(name);
++      }
++    } else if (c0 === 104 || c0 === 116 || c0 === 118) { // 'h', 't', 'v'
++      if (DANGEROUS_PROPERTY_NAMES_SET.has(name)) {
++        return options.onDangerousProperty(name);
++      }
++    }
+   }
+   return name;
+ }
+\ No newline at end of file
+diff --git a/src/xmlparser/XMLParser.js b/src/xmlparser/XMLParser.js
+index 7da1e61..bbf6e6c 100644
+--- a/src/xmlparser/XMLParser.js
++++ b/src/xmlparser/XMLParser.js
+@@ -10,7 +10,7 @@ export default class XMLParser {
+     constructor(options) {
+         this.externalEntities = {};
+         this.options = buildOptions(options);
+-
++        this._orderedObjParser = null;
+     }
+     /**
+      * Parse XML dats to JS object 
+@@ -37,8 +37,11 @@ export default class XMLParser {
+                 throw Error(`${result.err.msg}:${result.err.line}:${result.err.col}`)
+             }
+         }
+-        const orderedObjParser = new OrderedObjParser(this.options, this.externalEntities);
+-        // orderedObjParser.entityDecoder.setExternalEntities(this.externalEntities);
++        let orderedObjParser = this._orderedObjParser;
++        if (!orderedObjParser) {
++            orderedObjParser = new OrderedObjParser(this.options, this.externalEntities);
++            this._orderedObjParser = orderedObjParser;
++        }
+         const orderedResult = orderedObjParser.parseXml(xmlData);
+         if (this.options.preserveOrder || orderedResult === undefined) return orderedResult;
+         else return prettify(orderedResult, this.options, orderedObjParser.matcher, orderedObjParser.readonlyMatcher);
+@@ -58,6 +61,7 @@ export default class XMLParser {
+             throw new Error("An entity with value '&' is not permitted");
+         } else {
+             this.externalEntities[key] = value;
++            this._orderedObjParser = null;
+         }
+     }
+ 
+diff --git a/src/xmlparser/node2json.js b/src/xmlparser/node2json.js
+index ce2e951..fc195f5 100644
+--- a/src/xmlparser/node2json.js
++++ b/src/xmlparser/node2json.js
+@@ -4,6 +4,7 @@ import XmlNode from './xmlNode.js';
+ import { Matcher } from 'path-expression-matcher';
+ 
+ const METADATA_SYMBOL = XmlNode.getMetaDataSymbol();
++const hasOwn = Object.prototype.hasOwnProperty;
+ 
+ /**
+  * Helper function to strip attribute prefix from attribute map
+@@ -16,12 +17,12 @@ function stripAttributePrefix(attrs, prefix) {
+   if (!prefix) return attrs;
+ 
+   const rawAttrs = {};
++  const prefixLen = prefix.length;
+   for (const key in attrs) {
++    if (!hasOwn.call(attrs, key)) continue;
+     if (key.startsWith(prefix)) {
+-      const rawName = key.substring(prefix.length);
+-      rawAttrs[rawName] = attrs[key];
++      rawAttrs[key.substring(prefixLen)] = attrs[key];
+     } else {
+-      // Attribute without prefix (shouldn't normally happen, but be safe)
+       rawAttrs[key] = attrs[key];
+     }
+   }
+@@ -29,76 +30,163 @@ function stripAttributePrefix(attrs, prefix) {
+ }
+ 
+ /**
+- * 
+- * @param {array} node 
+- * @param {any} options 
++ * Count up to 2 own enumerable keys without allocating an `Object.keys()` array.
++ * Returns 0, 1, or 2 (meaning >= 2).
++ */
++function ownKeyCountUpTo2(obj) {
++  let count = 0;
++  for (const k in obj) {
++    if (hasOwn.call(obj, k)) {
++      if (++count >= 2) return 2;
++    }
++  }
++  return count;
++}
++
++/**
++ * @param {array} node
++ * @param {any} options
+  * @param {Matcher} matcher - Path matcher instance
+- * @returns 
++ * @returns
+  */
+ export default function prettify(node, options, matcher, readonlyMatcher) {
+-  return compress(node, options, matcher, readonlyMatcher);
++  if (options._hasCustomIsArray) {
++    return compressWithMatcher(node, options, matcher, readonlyMatcher);
++  }
++  return compressFast(node, options);
+ }
+ 
+ /**
+- * @param {array} arr 
+- * @param {object} options 
+- * @param {Matcher} matcher - Path matcher instance
+- * @returns object
++ * Fast-path compress when no custom `isArray` callback is provided:
++ * - Zero `Matcher` push/pop/toString overhead
++ * - Zero `stripAttributePrefix` allocations
++ * - Zero `Object.keys()` array allocations
+  */
+-function compress(arr, options, matcher, readonlyMatcher) {
++function compressFast(arr, options) {
+   let text;
+-  const compressedObj = {}; //This is intended to be a plain object
+-  for (let i = 0; i < arr.length; i++) {
++  const compressedObj = {};
++  const textNodeName = options.textNodeName;
++  const alwaysCreateTextNode = options.alwaysCreateTextNode;
++  const len = arr.length;
++
++  for (let i = 0; i < len; i++) {
+     const tagObj = arr[i];
+     const property = propName(tagObj);
+ 
+-    // Push current property to matcher WITH RAW ATTRIBUTES (no prefix)
+-    if (property !== undefined && property !== options.textNodeName) {
+-      const rawAttrs = stripAttributePrefix(
+-        tagObj[":@"] || {},
+-        options.attributeNamePrefix
+-      );
++    if (property === textNodeName) {
++      if (text === undefined) text = tagObj[property];
++      else text += "" + tagObj[property];
++      continue;
++    }
++    if (property === undefined) continue;
++
++    const childArr = tagObj[property];
++    if (!childArr) continue;
++
++    let val = compressFast(childArr, options);
++    const attrs = tagObj[":@"];
++    const kCount = ownKeyCountUpTo2(val);
++
++    if (kCount === 0 && alwaysCreateTextNode) {
++      val[textNodeName] = "";
++    }
++
++    if (attrs) {
++      for (const aName in attrs) {
++        if (hasOwn.call(attrs, aName)) {
++          val[aName] = attrs[aName];
++        }
++      }
++    } else if (kCount === 1 && val[textNodeName] !== undefined && !alwaysCreateTextNode) {
++      val = val[textNodeName];
++    } else if (kCount === 0 && !alwaysCreateTextNode) {
++      val = "";
++    }
++
++    if (tagObj[METADATA_SYMBOL] !== undefined && typeof val === "object" && val !== null) {
++      val[METADATA_SYMBOL] = tagObj[METADATA_SYMBOL];
++    }
++
++    if (compressedObj[property] !== undefined && hasOwn.call(compressedObj, property)) {
++      const existing = compressedObj[property];
++      if (!Array.isArray(existing)) {
++        compressedObj[property] = [existing, val];
++      } else {
++        existing.push(val);
++      }
++    } else {
++      compressedObj[property] = val;
++    }
++  }
++
++  if (typeof text === "string") {
++    if (text.length > 0) compressedObj[textNodeName] = text;
++  } else if (text !== undefined) {
++    compressedObj[textNodeName] = text;
++  }
++
++  return compressedObj;
++}
++
++/**
++ * Full compress path when custom `options.isArray` callback is provided.
++ */
++function compressWithMatcher(arr, options, matcher, readonlyMatcher) {
++  let text;
++  const compressedObj = {};
++  const textNodeName = options.textNodeName;
++  const alwaysCreateTextNode = options.alwaysCreateTextNode;
++  const len = arr.length;
++
++  for (let i = 0; i < len; i++) {
++    const tagObj = arr[i];
++    const property = propName(tagObj);
++
++    if (property !== undefined && property !== textNodeName) {
++      const attrs = tagObj[":@"];
++      const rawAttrs = attrs ? stripAttributePrefix(attrs, options.attributeNamePrefix) : {};
+       matcher.push(property, rawAttrs);
+     }
+ 
+-    if (property === options.textNodeName) {
++    if (property === textNodeName) {
+       if (text === undefined) text = tagObj[property];
+       else text += "" + tagObj[property];
+     } else if (property === undefined) {
+       continue;
+     } else if (tagObj[property]) {
+-
+-      let val = compress(tagObj[property], options, matcher, readonlyMatcher);
+-      const isLeaf = isLeafTag(val, options);
+-
+-      if (Object.keys(val).length === 0 && options.alwaysCreateTextNode) {
+-        val[options.textNodeName] = "";
++      let val = compressWithMatcher(tagObj[property], options, matcher, readonlyMatcher);
++      const kCount = ownKeyCountUpTo2(val);
++      const isLeaf =
++        kCount === 0 ||
++        (kCount === 1 &&
++          (Boolean(val[textNodeName]) ||
++            typeof val[textNodeName] === "boolean" ||
++            val[textNodeName] === 0));
++
++      if (kCount === 0 && alwaysCreateTextNode) {
++        val[textNodeName] = "";
+       }
+ 
+       if (tagObj[":@"]) {
+         assignAttributes(val, tagObj[":@"], readonlyMatcher, options);
+-      } else if (Object.keys(val).length === 1 && val[options.textNodeName] !== undefined && !options.alwaysCreateTextNode) {
+-        val = val[options.textNodeName];
+-      } else if (Object.keys(val).length === 0) {
+-        if (options.alwaysCreateTextNode) val[options.textNodeName] = "";
+-        else val = "";
++      } else if (kCount === 1 && val[textNodeName] !== undefined && !alwaysCreateTextNode) {
++        val = val[textNodeName];
++      } else if (kCount === 0 && !alwaysCreateTextNode) {
++        val = "";
+       }
+ 
+       if (tagObj[METADATA_SYMBOL] !== undefined && typeof val === "object" && val !== null) {
+-        val[METADATA_SYMBOL] = tagObj[METADATA_SYMBOL]; // copy over metadata
++        val[METADATA_SYMBOL] = tagObj[METADATA_SYMBOL];
+       }
+ 
+-
+-      if (compressedObj[property] !== undefined && Object.prototype.hasOwnProperty.call(compressedObj, property)) {
+-        if (!Array.isArray(compressedObj[property])) {
+-          compressedObj[property] = [compressedObj[property]];
++      if (compressedObj[property] !== undefined && hasOwn.call(compressedObj, property)) {
++        const existing = compressedObj[property];
++        if (!Array.isArray(existing)) {
++          compressedObj[property] = [existing, val];
++        } else {
++          existing.push(val);
+         }
+-        compressedObj[property].push(val);
+       } else {
+-        //TODO: if a node is not an array, then check if it should be an array
+-        //also determine if it is a leaf node
+-
+-        // Pass jPath string or readonlyMatcher based on options.jPath setting
+         const jPathOrMatcher = options.jPath ? readonlyMatcher.toString() : readonlyMatcher;
+         if (options.isArray(property, jPathOrMatcher, isLeaf)) {
+           compressedObj[property] = [val];
+@@ -107,48 +195,39 @@ function compress(arr, options, matcher, readonlyMatcher) {
+         }
+       }
+ 
+-      // Pop property from matcher after processing
+-      if (property !== undefined && property !== options.textNodeName) {
++      if (property !== undefined && property !== textNodeName) {
+         matcher.pop();
+       }
+     }
+-
+   }
+-  // if(text && text.length > 0) compressedObj[options.textNodeName] = text;
+-  if (typeof text === "string") {
+-    if (text.length > 0) compressedObj[options.textNodeName] = text;
+-  } else if (text !== undefined) compressedObj[options.textNodeName] = text;
+ 
++  if (typeof text === "string") {
++    if (text.length > 0) compressedObj[textNodeName] = text;
++  } else if (text !== undefined) {
++    compressedObj[textNodeName] = text;
++  }
+ 
+   return compressedObj;
+ }
+ 
+ function propName(obj) {
+-  const keys = Object.keys(obj);
+-  for (let i = 0; i < keys.length; i++) {
+-    const key = keys[i];
+-    if (key !== ":@") return key;
++  for (const key in obj) {
++    if (key !== ":@" && hasOwn.call(obj, key)) return key;
+   }
+ }
+ 
+ function assignAttributes(obj, attrMap, readonlyMatcher, options) {
+   if (attrMap) {
+-    const keys = Object.keys(attrMap);
+-    const len = keys.length; //don't make it inline
+-    for (let i = 0; i < len; i++) {
+-      const atrrName = keys[i];  // This is the PREFIXED name (e.g., "@_class")
+-
+-      // Strip prefix for matcher path (for isArray callback)
+-      const rawAttrName = atrrName.startsWith(options.attributeNamePrefix)
+-        ? atrrName.substring(options.attributeNamePrefix.length)
+-        : atrrName;
+-
+-      // For attributes, we need to create a temporary path
+-      // Pass jPath string or matcher based on options.jPath setting
+-      const jPathOrMatcher = options.jPath
+-        ? readonlyMatcher.toString() + "." + rawAttrName
+-        : readonlyMatcher;
+-
++    const prefix = options.attributeNamePrefix;
++    const prefixLen = prefix ? prefix.length : 0;
++    const basePath = options.jPath ? readonlyMatcher.toString() + "." : null;
++    for (const atrrName in attrMap) {
++      if (!hasOwn.call(attrMap, atrrName)) continue;
++      const rawAttrName =
++        prefixLen > 0 && atrrName.startsWith(prefix)
++          ? atrrName.substring(prefixLen)
++          : atrrName;
++      const jPathOrMatcher = basePath !== null ? basePath + rawAttrName : readonlyMatcher;
+       if (options.isArray(atrrName, jPathOrMatcher, true, true)) {
+         obj[atrrName] = [attrMap[atrrName]];
+       } else {
+@@ -157,21 +236,3 @@ function assignAttributes(obj, attrMap, readonlyMatcher, options) {
+     }
+   }
+ }
+-
+-function isLeafTag(obj, options) {
+-  const { textNodeName } = options;
+-  const propCount = Object.keys(obj).length;
+-
+-  if (propCount === 0) {
+-    return true;
+-  }
+-
+-  if (
+-    propCount === 1 &&
+-    (obj[textNodeName] || typeof obj[textNodeName] === "boolean" || obj[textNodeName] === 0)
+-  ) {
+-    return true;
+-  }
+-
+-  return false;
+-}
+\ No newline at end of file
+diff --git a/src/xmlparser/xmlNode.js b/src/xmlparser/xmlNode.js
+index a8b4639..d719d8a 100644
+--- a/src/xmlparser/xmlNode.js
++++ b/src/xmlparser/xmlNode.js
+@@ -8,26 +8,34 @@ if (typeof Symbol !== "function") {
+   METADATA_SYMBOL = Symbol("XML Node Metadata");
+ }
+ 
++const hasOwn = Object.prototype.hasOwnProperty;
++function hasOwnKeys(obj) {
++  for (const k in obj) {
++    if (hasOwn.call(obj, k)) return true;
++  }
++  return false;
++}
++
+ export default class XmlNode {
+   constructor(tagname) {
+     this.tagname = tagname;
+     this.child = []; //nested tags, text, cdata, comments in order
+-    this[":@"] = Object.create(null); //attributes map
++    this[":@"] = null; //attributes map (allocated lazily when attributes exist)
+   }
+   add(key, val) {
+-    // this.child.push( {name : key, val: val, isCdata: isCdata });
+     if (key === "__proto__") key = "#__proto__";
+     this.child.push({ [key]: val });
+   }
+   addChild(node, startIndex) {
+     if (node.tagname === "__proto__") node.tagname = "#__proto__";
+-    if (node[":@"] && Object.keys(node[":@"]).length > 0) {
+-      this.child.push({ [node.tagname]: node.child, [":@"]: node[":@"] });
++    const attrs = node[":@"];
++    if (attrs !== null && hasOwnKeys(attrs)) {
++      this.child.push({ [node.tagname]: node.child, [":@"]: attrs });
+     } else {
+       this.child.push({ [node.tagname]: node.child });
+     }
+     // if requested, add the startIndex
+-    this.addStartIndex(startIndex);
++    if (startIndex !== undefined) this.addStartIndex(startIndex);
+   }
+ 
+   addStartIndex(startIndex) {
