@@ -97,6 +97,22 @@ Measured on **Node v22.23.2 (V8 12.4) / Apple M4 Max** (clean V8, 10 ABBA rounds
 
 Full diagnostic breakdown, reproducible benchmark harness, and unified patch: [`case-studies/fast-xml-parser-perf/README.md`](case-studies/fast-xml-parser-perf/README.md).
 
+### 3. `markdown-it` (~39.7M npm downloads/week)
+
+Applied `v8-natives-perf` to [`markdown-it/markdown-it`](https://github.com/markdown-it/markdown-it) (`v15.2.2`, `afc279eb`), the pluggable CommonMark + GFM Markdown parser & HTML renderer whose mutable token streams, `Ruler` plugin chains, and custom renderer rules make a WASM rewrite impractical. Full upstream `npm test` (`eslint`, 4 Vite/Rolldown bundles, strict `tsc`, all **654 CommonMark 0.31.2 spec tests**, **343 markdown-it tests** including pathological speed tests) passes with **0 errors / 0 warnings**.
+
+Measured on **Node v22.23.2 (V8 12.4) / Apple M4 Max** (clean V8, 10 ABBA rounds, median `ms/call`):
+
+| Workload | Baseline | Skill-Optimized | Speedup | Parity |
+| :--- | ---: | ---: | ---: | :---: |
+| `tech-docs` (130 KB technical docs) | 3.600 ms | 2.126 ms | **1.69×** | PASS |
+| `gfm-tables` (100 KB dense GFM tables, 900 cells) | 10.876 ms | 5.671 ms | **1.92×** | PASS |
+| `blog-typogr-linkify` (110 KB prose + typographer + linkify) | 4.264 ms | 2.797 ms | **1.52×** | PASS |
+| `chat-llm` (115 KB LLM chat Markdown) | 2.953 ms | 1.977 ms | **1.49×** | PASS |
+| `commonmark-html-refs` (90 KB blockquotes + HTML + refs + entities) | 0.971 ms | 0.619 ms | **1.57×** | PASS |
+
+Full diagnostic breakdown, reproducible benchmark harness, and unified patch: [`case-studies/markdown-it-perf/README.md`](case-studies/markdown-it-perf/README.md).
+
 ## Quick Usage
 
 ### Browser / WebGL Audit (Playwright + CDP Profiler)
@@ -127,6 +143,10 @@ node skills/v8-natives-perf/scripts/v8-audit.mjs \
 │   │   ├── README.md
 │   │   ├── bench-fxp.mjs
 │   │   └── fxp-v8-perf.patch
+│   ├── markdown-it-perf/
+│   │   ├── README.md
+│   │   ├── bench-mdit.mjs
+│   │   └── markdown-it-v8-perf.patch
 │   └── yaml-perf/
 │       ├── README.md
 │       ├── bench-yaml.mjs

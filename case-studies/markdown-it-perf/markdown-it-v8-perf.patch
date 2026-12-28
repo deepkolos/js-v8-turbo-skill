@@ -1,0 +1,1462 @@
+diff --git a/src/common/utils.ts b/src/common/utils.ts
+index f9dbb4f..3095f8b 100644
+--- a/src/common/utils.ts
++++ b/src/common/utils.ts
+@@ -120,25 +120,34 @@ function unescapeAll (str: string) {
+   })
+ }
+ 
+-const HTML_ESCAPE_TEST_RE = /[&<>"]/
+-const HTML_ESCAPE_REPLACE_RE = /[&<>"]/g
+-const HTML_REPLACEMENTS = {
+-  '&': '&amp;',
+-  '<': '&lt;',
+-  '>': '&gt;',
+-  '"': '&quot;'
+-}
+-
+-function replaceUnsafeChar (ch: string): string {
+-  return HTML_REPLACEMENTS[ch as keyof typeof HTML_REPLACEMENTS]
+-}
+-
+ /** Escapes HTML special characters in a string. */
+-function escapeHtml (str: string) {
+-  if (HTML_ESCAPE_TEST_RE.test(str)) {
+-    return str.replace(HTML_ESCAPE_REPLACE_RE, replaceUnsafeChar)
++function escapeHtml (str: string): string {
++  const len = str.length
++  let out = ''
++  let last = 0
++
++  for (let i = 0; i < len; i++) {
++    const ch = str.charCodeAt(i)
++    if (ch > 0x3E) continue // fast reject: all chars above '>' (62) are safe!
++    let esc: string
++    if (ch === 0x26/* & */) {
++      esc = '&amp;'
++    } else if (ch === 0x3C/* < */) {
++      esc = '&lt;'
++    } else if (ch === 0x3E/* > */) {
++      esc = '&gt;'
++    } else if (ch === 0x22/* " */) {
++      esc = '&quot;'
++    } else {
++      continue
++    }
++    if (last !== i) out += str.slice(last, i)
++    out += esc
++    last = i + 1
+   }
+-  return str
++
++  if (last === 0) return str
++  return last < len ? out + str.slice(last) : out
+ }
+ 
+ const REGEXP_ESCAPE_RE = /[.?*+^$[\]\\(){}|-]/g
+diff --git a/src/markdownit.ts b/src/markdownit.ts
+index adc0d17..174c963 100644
+--- a/src/markdownit.ts
++++ b/src/markdownit.ts
+@@ -60,6 +60,26 @@ type MarkdownItComponentName = keyof NonNullable<MarkdownItPreset['components']>
+ const BAD_PROTO_RE = /^(vbscript|javascript|file|data):/
+ const GOOD_DATA_RE = /^data:image\/(gif|png|jpeg|webp);/
+ 
++
++const SAFE_ASCII_URL = new Uint8Array(128)
++{
++  const chars = "!#$&'()*+,-./0123456789:;=?@ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz~"
++  for (let i = 0; i < chars.length; i++) SAFE_ASCII_URL[chars.charCodeAt(i)] = 1
++}
++
++function isSimpleAsciiUrl (url: string, checkPunycode: boolean): boolean {
++  const len = url.length
++  if (len === 0) return false
++  for (let i = 0; i < len; i++) {
++    const ch = url.charCodeAt(i)
++    if (ch >= 128 || SAFE_ASCII_URL[ch] === 0) return false
++  }
++  if (checkPunycode && (url.includes('xn--') || url.includes('XN--') || url.includes('Xn--') || url.includes('xN--'))) {
++    return false
++  }
++  return true
++}
++
+ const RECODE_HOSTNAME_FOR = ['http:', 'https:', 'mailto:']
+ 
+ /**
+@@ -146,6 +166,8 @@ class MarkdownIt {
+    * which includes url-encoding, punycode, etc.
+    */
+   normalizeLink (url: string): string {
++    if (isSimpleAsciiUrl(url, false)) return url
++
+     // Each url part should be encoded separately, with proper encoder
+     const parsed = mdurl.parse(url, true)
+ 
+@@ -176,6 +198,8 @@ class MarkdownIt {
+    * Function used to decode link url to a human-readable format`
+    */
+   normalizeLinkText (url: string): string {
++    if (isSimpleAsciiUrl(url, true)) return url
++
+     const parsed = mdurl.parse(url, true)
+ 
+     if (parsed.hostname) {
+diff --git a/src/parser_block.ts b/src/parser_block.ts
+index 133f331..18f327d 100644
+--- a/src/parser_block.ts
++++ b/src/parser_block.ts
+@@ -43,11 +43,13 @@ class ParserBlock {
+   /**
+    * {@link Ruler} instance. Keep configuration of block rules.
+    */
+-  ruler = new Ruler<[StateBlock, number, number, boolean], boolean>()
++  declare ruler: Ruler<[StateBlock, number, number, boolean], boolean>
+ 
+-  State = StateBlock
++  declare State: typeof StateBlock
+ 
+   constructor () {
++    this.ruler = new Ruler<[StateBlock, number, number, boolean], boolean>()
++    this.State = StateBlock
+     for (let i = 0; i < _rules.length; i++) {
+       this.ruler.push(_rules[i][0], _rules[i][1], { alt: (_rules[i][2] || []).slice() })
+     }
+diff --git a/src/parser_core.ts b/src/parser_core.ts
+index b09dae3..b581eea 100644
+--- a/src/parser_core.ts
++++ b/src/parser_core.ts
+@@ -34,11 +34,13 @@ class ParserCore {
+   /**
+    * {@link Ruler} instance. Keep configuration of core rules.
+    */
+-  ruler = new Ruler<[StateCore], void>()
++  declare ruler: Ruler<[StateCore], void>
+ 
+-  State = StateCore
++  declare State: typeof StateCore
+ 
+   constructor () {
++    this.ruler = new Ruler<[StateCore], void>()
++    this.State = StateCore
+     for (let i = 0; i < _rules.length; i++) {
+       this.ruler.push(_rules[i][0], _rules[i][1])
+     }
+diff --git a/src/parser_inline.ts b/src/parser_inline.ts
+index 61e7f74..784b00c 100644
+--- a/src/parser_inline.ts
++++ b/src/parser_inline.ts
+@@ -1,6 +1,8 @@
++// internal inline parser class
++
+ import Ruler from './ruler.ts'
+ import StateInline from './rules_inline/state_inline.ts'
+-import type Token from './token.ts'
++import Token from './token.ts'
+ import type MarkdownIt from './markdownit.ts'
+ import type { Env } from './types.ts'
+ 
+@@ -20,11 +22,14 @@ import r_entity from './rules_inline/entity.ts'
+ import r_balance_pairs from './rules_inline/balance_pairs.ts'
+ import r_fragments_join from './rules_inline/fragments_join.ts'
+ 
++type InlineRule = (state: StateInline, silent: boolean) => boolean
++type InlineRule2 = (state: StateInline) => void
++
+ // Parser rules
+ 
+ const _rules: Array<[
+   name: string,
+-  rule: (state: StateInline, silent: boolean) => boolean
++  rule: InlineRule
+ ]> = [
+   ['text', r_text],
+   ['linkify', r_linkify],
+@@ -47,7 +52,7 @@ const _rules: Array<[
+ //
+ const _rules2: Array<[
+   name: string,
+-  rule: (state: StateInline) => void
++  rule: InlineRule2
+ ]> = [
+   ['balance_pairs', r_balance_pairs],
+   ['strikethrough', r_strikethrough.postProcess],
+@@ -57,6 +62,123 @@ const _rules2: Array<[
+   ['fragments_join', r_fragments_join]
+ ]
+ 
++// Exact leading trigger char codes for built-in inline rules.
++// Any custom/plugin rule not in this map is dispatched for EVERY char code in exact order.
++const BUILTIN_RULE_TRIGGERS = new Map<InlineRule, number[] | null>([
++  [r_text, null], // matches any non-terminator char
++  [r_linkify, [0x3A/* : */]],
++  [r_newline, [0x0A/* 
++ */]],
++  [r_escape, [0x5C/* \ */]],
++  [r_backticks, [0x60/* ` */]],
++  [r_strikethrough.tokenize, [0x7E/* ~ */]],
++  [r_emphasis.tokenize, [0x2A/* * */, 0x5F/* _ */]],
++  [r_link, [0x5B/* [ */]],
++  [r_image, [0x21/* ! */]],
++  [r_autolink, [0x3C/* < */]],
++  [r_html_inline, [0x3C/* < */]],
++  [r_entity, [0x26/* & */]]
++])
++
++const BUILTIN_RULES2_SET = new Set<InlineRule2>([
++  r_balance_pairs,
++  r_strikethrough.postProcess,
++  r_emphasis.postProcess,
++  r_fragments_join
++])
++
++// Terminator table matching src/rules_inline/text.ts
++const TEXT_TERMINATORS = new Uint8Array(128)
++for (const c of [
++  0x0A, 0x21, 0x23, 0x24, 0x25, 0x26, 0x2A, 0x2B, 0x2D, 0x3A,
++  0x3C, 0x3D, 0x3E, 0x40, 0x5B, 0x5C, 0x5D, 0x5E, 0x5F, 0x60,
++  0x7B, 0x7D, 0x7E
++]) {
++  TEXT_TERMINATORS[c] = 1
++}
++
++interface InlineDispatchCache {
++  rulesRef: InlineRule[]
++  rules2Ref: InlineRule2[]
++  byChar: InlineRule[][]
++  otherRules: InlineRule[]
++  canFastPlainText: boolean
++}
++
++function buildDispatchCache (rules: InlineRule[], rules2: InlineRule2[]): InlineDispatchCache {
++  const byChar: InlineRule[][] = new Array(128)
++  const otherRules: InlineRule[] = []
++  let allBuiltin = true
++  let hasTextRule = false
++
++  for (let i = 0; i < rules.length; i++) {
++    const fn = rules[i]
++    if (!BUILTIN_RULE_TRIGGERS.has(fn)) {
++      allBuiltin = false
++    } else if (fn === r_text) {
++      hasTextRule = true
++    }
++  }
++
++  let allBuiltin2 = true
++  for (let i = 0; i < rules2.length; i++) {
++    if (!BUILTIN_RULES2_SET.has(rules2[i])) {
++      allBuiltin2 = false
++      break
++    }
++  }
++
++  for (let ch = 0; ch < 128; ch++) {
++    const list: InlineRule[] = []
++    const isTerm = TEXT_TERMINATORS[ch] !== 0
++    for (let i = 0; i < rules.length; i++) {
++      const fn = rules[i]
++      const triggers = BUILTIN_RULE_TRIGGERS.get(fn)
++      if (triggers === undefined) {
++        // Unknown / plugin rule: always include
++        list.push(fn)
++      } else if (triggers === null) {
++        // r_text: only matches non-terminator chars
++        if (!isTerm) list.push(fn)
++      } else {
++        for (let t = 0; t < triggers.length; t++) {
++          if (triggers[t] === ch) {
++            list.push(fn)
++            break
++          }
++        }
++      }
++    }
++    byChar[ch] = list
++  }
++
++  // Non-ASCII chars (>= 128): only r_text and unknown plugin rules can match
++  for (let i = 0; i < rules.length; i++) {
++    const fn = rules[i]
++    const triggers = BUILTIN_RULE_TRIGGERS.get(fn)
++    if (triggers === undefined || triggers === null) {
++      otherRules.push(fn)
++    }
++  }
++
++  return {
++    rulesRef: rules,
++    rules2Ref: rules2,
++    byChar,
++    otherRules,
++    canFastPlainText: allBuiltin && allBuiltin2 && hasTextRule
++  }
++}
++
++function hasAnyTerminator (str: string): boolean {
++  const len = str.length
++  for (let i = 0; i < len; i++) {
++    const ch = str.charCodeAt(i)
++    if (ch < 128 && TEXT_TERMINATORS[ch] !== 0) return true
++  }
++  return false
++}
++
+ /**
+  * Tokenizes paragraph content.
+  */
+@@ -64,17 +186,24 @@ class ParserInline {
+   /**
+    * {@link Ruler} instance. Keep configuration of inline rules.
+    */
+-  ruler = new Ruler<[StateInline, boolean], boolean>()
++  declare ruler: Ruler<[StateInline, boolean], boolean>
+ 
+   /**
+    * {@link Ruler} instance. Second ruler used for post-processing
+    * (e.g. in emphasis-like rules).
+    */
+-  ruler2 = new Ruler<[StateInline], void>()
++  declare ruler2: Ruler<[StateInline], void>
++
++  declare State: typeof StateInline
+ 
+-  State = StateInline
++  private declare _dispatchCache: InlineDispatchCache | null
+ 
+   constructor () {
++    this.ruler = new Ruler<[StateInline, boolean], boolean>()
++    this.ruler2 = new Ruler<[StateInline], void>()
++    this.State = StateInline
++    this._dispatchCache = null
++
+     for (let i = 0; i < _rules.length; i++) {
+       this.ruler.push(_rules[i][0], _rules[i][1])
+     }
+@@ -84,13 +213,23 @@ class ParserInline {
+     }
+   }
+ 
++  private _getDispatch (): InlineDispatchCache {
++    const rules = this.ruler.getRules('')
++    const rules2 = this.ruler2.getRules('')
++    const cache = this._dispatchCache
++    if (cache !== null && cache.rulesRef === rules && cache.rules2Ref === rules2) {
++      return cache
++    }
++    const next = buildDispatchCache(rules, rules2)
++    this._dispatchCache = next
++    return next
++  }
++
+   // Skip single token by running all rules in validation mode;
+   // returns `true` if any rule reported success
+   //
+   skipToken (state: StateInline): void {
+     const pos = state.pos
+-    const rules = this.ruler.getRules('')
+-    const len = rules.length
+     const maxNesting = state.md.options.maxNesting
+     const cache = state.cache
+ 
+@@ -102,11 +241,12 @@ class ParserInline {
+     let ok = false
+ 
+     if (state.level < maxNesting) {
++      const dispatch = this._getDispatch()
++      const ch = state.src.charCodeAt(pos)
++      const rules = ch < 128 ? dispatch.byChar[ch] : dispatch.otherRules
++      const len = rules.length
++
+       for (let i = 0; i < len; i++) {
+-        // Increment state.level and decrement it later to limit recursion.
+-        // It's harmless to do here, because no tokens are created. But ideally,
+-        // we'd need a separate private state variable for this purpose.
+-        //
+         state.level++
+         ok = rules[i](state, true)
+         state.level--
+@@ -117,17 +257,6 @@ class ParserInline {
+         }
+       }
+     } else {
+-      // Too much nesting, just skip until the end of the paragraph.
+-      //
+-      // NOTE: this will cause links to behave incorrectly in the following case,
+-      //       when an amount of `[` is exactly equal to `maxNesting + 1`:
+-      //
+-      //       [[[[[[[[[[[[[[[[[[[[[foo]()
+-      //
+-      // TODO: remove this workaround when CM standard will allow nested links
+-      //       (we can replace it by preventing links from being parsed in
+-      //       validation mode)
+-      //
+       state.pos = state.posMax
+     }
+ 
+@@ -138,22 +267,22 @@ class ParserInline {
+   // Generate tokens for input range
+   //
+   tokenize (state: StateInline): void {
+-    const rules = this.ruler.getRules('')
+-    const len = rules.length
++    const dispatch = this._getDispatch()
++    const byChar = dispatch.byChar
++    const otherRules = dispatch.otherRules
++    const src = state.src
+     const end = state.posMax
+     const maxNesting = state.md.options.maxNesting
+ 
+     while (state.pos < end) {
+-      // Try all possible rules.
+-      // On success, rule should:
+-      //
+-      // - update `state.pos`
+-      // - update `state.tokens`
+-      // - return true
+       const prevPos = state.pos
+       let ok = false
+ 
+       if (state.level < maxNesting) {
++        const ch = src.charCodeAt(prevPos)
++        const rules = ch < 128 ? byChar[ch] : otherRules
++        const len = rules.length
++
+         for (let i = 0; i < len; i++) {
+           ok = rules[i](state, false)
+           if (ok) {
+@@ -168,7 +297,8 @@ class ParserInline {
+         continue
+       }
+ 
+-      state.pending += state.src[state.pos++]
++      const chStr = src[state.pos++]
++      state.pending = state.pending ? state.pending + chStr : chStr
+     }
+ 
+     if (state.pending) {
+@@ -183,11 +313,24 @@ class ParserInline {
+     // Nothing to tokenize, e.g. autocompleted table cells
+     if (!str) { return }
+ 
++    const dispatch = this._getDispatch()
++    if (
++      dispatch.canFastPlainText &&
++      this.State === StateInline &&
++      outTokens.length === 0 &&
++      !hasAnyTerminator(str)
++    ) {
++      const token = new Token('text', '', 0)
++      token.content = str
++      outTokens.push(token)
++      return
++    }
++
+     const state = new this.State(str, md, env, outTokens)
+ 
+     this.tokenize(state)
+ 
+-    const rules = this.ruler2.getRules('')
++    const rules = dispatch.rules2Ref
+     const len = rules.length
+ 
+     for (let i = 0; i < len; i++) {
+diff --git a/src/renderer.ts b/src/renderer.ts
+index cd20c26..1a561e2 100644
+--- a/src/renderer.ts
++++ b/src/renderer.ts
+@@ -170,20 +170,31 @@ class Renderer {
+    * }
+    * ```
+    */
+-  rules: Record<string, RendererRule> = Object.assign({}, default_rules)
++  declare rules: Record<string, RendererRule>
++
++  constructor () {
++    this.rules = Object.assign({}, default_rules)
++  }
+ 
+   /**
+    * Render token attributes to string.
+    */
+   renderAttrs (token: Pick<Token, 'attrs'>): string {
+-    let i, l, result
+-
+-    if (!token.attrs) { return '' }
+-
+-    result = ''
++    const attrs = token.attrs
++    if (!attrs) { return '' }
++
++    const len = attrs.length
++    if (len === 1) {
++      const a0 = attrs[0]
++      const v0 = a0[1]
++      return ` ${escapeHtml(a0[0])}="${escapeHtml(typeof v0 === 'string' ? v0 : String(v0))}"`
++    }
+ 
+-    for (i = 0, l = token.attrs.length; i < l; i++) {
+-      result += ` ${escapeHtml(token.attrs[i][0])}="${escapeHtml(String(token.attrs[i][1]))}"`
++    let result = ''
++    for (let i = 0; i < len; i++) {
++      const a = attrs[i]
++      const v = a[1]
++      result += ` ${escapeHtml(a[0])}="${escapeHtml(typeof v === 'string' ? v : String(v))}"`
+     }
+ 
+     return result
+@@ -195,72 +206,67 @@ class Renderer {
+    */
+   renderToken (tokens: Token[], idx: number, options: Required<MarkdownItOptions>): string {
+     const token = tokens[idx]
+-    let result = ''
+ 
+     // Tight list paragraphs
+     if (token.hidden) {
+       return ''
+     }
+ 
++    // Ultra-fast path for inline tags (strong, em, s, a, etc.)
++    if (!token.block) {
++      const attrs = token.attrs ? this.renderAttrs(token) : ''
++      if (token.nesting === -1) {
++        return `</${token.tag}${attrs}>`
++      }
++      if (token.nesting === 0 && options.xhtmlOut) {
++        return `<${token.tag}${attrs} />`
++      }
++      return `<${token.tag}${attrs}>`
++    }
++
++    let result = ''
++
+     // Insert a newline between hidden paragraph and subsequent opening
+     // block-level tag.
+-    //
+-    // For example, here we should insert a newline before blockquote:
+-    //  - a
+-    //    >
+-    //
+-    // Only closing hidden tokens count, to not break on other hidden ones.
+-    //
+-    // Hidden tokens without nesting (`reference_definition`) are skipped here
+-    // and below, or they would break line feeds around neighbour blocks.
+-    //
+-    let prev = idx - 1
+-    while (prev >= 0 && tokens[prev].hidden && tokens[prev].nesting === 0) { prev-- }
+-
+-    if (token.block && token.nesting !== -1 && prev >= 0 &&
+-        tokens[prev].hidden && tokens[prev].nesting === -1) {
+-      result += '\n'
++    if (token.nesting !== -1) {
++      let prev = idx - 1
++      while (prev >= 0 && tokens[prev].hidden && tokens[prev].nesting === 0) { prev-- }
++
++      if (prev >= 0 && tokens[prev].hidden && tokens[prev].nesting === -1) {
++        result = '\n'
++      }
+     }
+ 
+-    // Add token name, e.g. `<img`
++    // Add token name & attributes
+     result += (token.nesting === -1 ? '</' : '<') + token.tag
++    if (token.attrs) {
++      result += this.renderAttrs(token)
++    }
+ 
+-    // Encode attributes, e.g. `<img src="foo"`
+-    result += this.renderAttrs(token)
+-
+-    // Add a slash for self-closing tags, e.g. `<img src="foo" /`
++    // Add a slash for self-closing tags, e.g. `<hr /`
+     if (token.nesting === 0 && options.xhtmlOut) {
+       result += ' /'
+     }
+ 
+-    // Check if we need to add a newline after this tag
+-    let needLf = false
+-    if (token.block) {
+-      needLf = true
+-
+-      if (token.nesting === 1) {
+-        let next = idx + 1
+-        while (next < tokens.length && tokens[next].hidden && tokens[next].nesting === 0) { next++ }
+-
+-        if (next < tokens.length) {
+-          const nextToken = tokens[next]
+-
+-          if (nextToken.type === 'inline' || nextToken.hidden) {
+-          // Block-level tag containing an inline tag.
+-          //
+-            needLf = false
+-          } else if (nextToken.nesting === -1 && nextToken.tag === token.tag) {
+-          // Opening tag + closing tag of the same type. E.g. `<li></li>`.
+-          //
+-            needLf = false
+-          }
++    // Check if we need to add a newline after this block tag
++    let needLf = true
++    if (token.nesting === 1) {
++      const tLen = tokens.length
++      let next = idx + 1
++      while (next < tLen && tokens[next].hidden && tokens[next].nesting === 0) { next++ }
++
++      if (next < tLen) {
++        const nextToken = tokens[next]
++
++        if (nextToken.type === 'inline' || nextToken.hidden) {
++          needLf = false
++        } else if (nextToken.nesting === -1 && nextToken.tag === token.tag) {
++          needLf = false
+         }
+       }
+     }
+ 
+-    result += needLf ? '>\n' : '>'
+-
+-    return result
++    return result + (needLf ? '>\n' : '>')
+   }
+ 
+   /**
+@@ -269,12 +275,35 @@ class Renderer {
+   renderInline (tokens: Token[], options: Required<MarkdownItOptions>, env: Env | undefined): string {
+     let result = ''
+     const rules = this.rules
++    const defaultTextRule = default_rules.text
++    const defaultCodeRule = default_rules.code_inline
++    const defaultSoftbreakRule = default_rules.softbreak
+ 
+     for (let i = 0, len = tokens.length; i < len; i++) {
+-      const type = tokens[i].type
+-
+-      if (typeof rules[type] !== 'undefined') {
+-        result += rules[type](tokens, i, options, env, this)
++      const token = tokens[i]
++      const rule = rules[token.type]
++
++      if (rule !== undefined) {
++        if (rule === defaultTextRule) {
++          result += escapeHtml(token.content)
++        } else if (rule === defaultCodeRule) {
++          result += token.attrs
++            ? `<code${this.renderAttrs(token)}>${escapeHtml(token.content)}</code>`
++            : `<code>${escapeHtml(token.content)}</code>`
++        } else if (rule === defaultSoftbreakRule) {
++          result += options.breaks ? (options.xhtmlOut ? '<br />\n' : '<br>\n') : '\n'
++        } else {
++          result += rule(tokens, i, options, env, this)
++        }
++      } else if (!token.block && !token.hidden) {
++        const attrs = token.attrs ? this.renderAttrs(token) : ''
++        if (token.nesting === -1) {
++          result += `</${token.tag}${attrs}>`
++        } else if (token.nesting === 0 && options.xhtmlOut) {
++          result += `<${token.tag}${attrs} />`
++        } else {
++          result += `<${token.tag}${attrs}>`
++        }
+       } else {
+         result += this.renderToken(tokens, i, options)
+       }
+@@ -326,14 +355,18 @@ class Renderer {
+     const rules = this.rules
+ 
+     for (let i = 0, len = tokens.length; i < len; i++) {
+-      const type = tokens[i].type
++      const token = tokens[i]
++      const type = token.type
+ 
+       if (type === 'inline') {
+-        result += this.renderInline(tokens[i].children!, options, env)
+-      } else if (typeof rules[type] !== 'undefined') {
+-        result += rules[type](tokens, i, options, env, this)
++        result += this.renderInline(token.children!, options, env)
+       } else {
+-        result += this.renderToken(tokens, i, options)
++        const rule = rules[type]
++        if (rule !== undefined) {
++          result += rule(tokens, i, options, env, this)
++        } else {
++          result += this.renderToken(tokens, i, options)
++        }
+       }
+     }
+ 
+diff --git a/src/ruler.ts b/src/ruler.ts
+index d23689d..b2a751d 100644
+--- a/src/ruler.ts
++++ b/src/ruler.ts
+@@ -18,20 +18,21 @@ type RuleOptions = { alt?: string[] }
+  */
+ class Ruler<Args extends unknown[], Result> {
+   /** @internal */
+-  __rules__: Array<{
++  declare __rules__: Array<{
+     name: string
+     enabled: boolean
+     fn: (...args: Args) => Result
+     alt: string[]
+-  }> = []
++  }>
+ 
+   // Cached rule chains.
+-  //
+-  // First level - chain name, '' for default.
+-  // Second level - diginal anchor for fast filtering by charcodes.
+-  //
+   /** @internal */
+-  __cache__: Record<string, Array<(...args: Args) => Result>> | null = null
++  declare __cache__: Record<string, Array<(...args: Args) => Result>> | null
++
++  constructor () {
++    this.__rules__ = []
++    this.__cache__ = null
++  }
+ 
+   /** @internal */
+   __find__ (name: string): number {
+diff --git a/src/rules_block/state_block.ts b/src/rules_block/state_block.ts
+index c47f469..50ac212 100644
+--- a/src/rules_block/state_block.ts
++++ b/src/rules_block/state_block.ts
+@@ -10,108 +10,95 @@ class StateBlock {
+   declare env: Env
+   declare tokens: Token[]
+ 
+-  bMarks: number[] = [] // line begin offsets for fast jumps
+-  eMarks: number[] = [] // line end offsets for fast jumps
+-  tShift: number[] = [] // offsets of the first non-space characters (tabs not expanded)
+-  sCount: number[] = [] // indents for each line (tabs expanded)
+-
+-  // An amount of virtual spaces (tabs expanded) between beginning
+-  // of each line (bMarks) and real beginning of that line.
+-  //
+-  // It exists only as a hack because blockquotes override bMarks
+-  // losing information in the process.
+-  //
+-  // It's used only when expanding tabs, you can think about it as
+-  // an initial tab length, e.g. bsCount=21 applied to string `\t123`
+-  // means first tab should be expanded to 4-21%4 === 3 spaces.
+-  //
+-  bsCount: number[] = []
++  declare bMarks: number[] // line begin offsets for fast jumps
++  declare eMarks: number[] // line end offsets for fast jumps
++  declare tShift: number[] // offsets of the first non-space characters (tabs not expanded)
++  declare sCount: number[] // indents for each line (tabs expanded)
++  declare bsCount: number[]
+ 
+   // block parser variables
+-
+-  // required block content indent (for example, if we are
+-  // inside a list, it would be positioned after list marker)
+-  blkIndent = 0
+-  line = 0 // line index in src
+-  lineMax = 0 // lines count
+-  tight = false // loose/tight mode for lists
+-  listIndent = -1 // indent of the current list block (-1 if there isn't any)
+-
+-  // The current line may continue a paragraph after a link reference definition.
+-  // Built-in rules use this flag to match the CommonMark spec in edge cases
+-  // such as lazy continuation lines in blockquotes. Most plugins can ignore it.
+-  // To leave continuation lines to the paragraph, a block rule can return false
+-  // when state.afterReference && !silent.
+-  afterReference = false
+-
+-  // can be 'blockquote', 'list', 'root', 'paragraph' or 'reference'
+-  // used in lists to determine if they interrupt a paragraph
+-  parentType = 'root'
+-
+-  level = 0
++  declare blkIndent: number
++  declare line: number // line index in src
++  declare lineMax: number // lines count
++  declare tight: boolean // loose/tight mode for lists
++  declare listIndent: number // indent of the current list block (-1 if there isn't any)
++  declare afterReference: boolean
++  declare parentType: string
++  declare level: number
+ 
+   // re-export Token class to use in block rules
+-  Token = Token
++  declare Token: typeof Token
+ 
+   constructor (src: string, md: MarkdownIt, env: Env, tokens: Token[]) {
+     this.src = src
+-
+-    // link to parser instance
+     this.md = md
+-
+     this.env = env
+-
+-    //
+-    // Internal state vartiables
+-    //
+-
+     this.tokens = tokens
+ 
+-    // Create caches
+-    // Generate markers.
+-    const s = this.src
+-
+-    for (let start = 0, pos = 0, indent = 0, offset = 0, len = s.length, indent_found = false; pos < len; pos++) {
+-      const ch = s.charCodeAt(pos)
+-
+-      if (!indent_found) {
+-        if (isSpace(ch)) {
++    const bMarks: number[] = []
++    const eMarks: number[] = []
++    const tShift: number[] = []
++    const sCount: number[] = []
++    const bsCount: number[] = []
++
++    this.bMarks = bMarks
++    this.eMarks = eMarks
++    this.tShift = tShift
++    this.sCount = sCount
++    this.bsCount = bsCount
++    this.blkIndent = 0
++    this.line = 0
++    this.lineMax = 0
++    this.tight = false
++    this.listIndent = -1
++    this.afterReference = false
++    this.parentType = 'root'
++    this.level = 0
++    this.Token = Token
++
++    // Create caches — use fast indexOf('\n') jump per line instead of char-by-char scan
++    const len = src.length
++    let start = 0
++    while (start < len) {
++      let pos = start
++      let indent = 0
++      let offset = 0
++
++      while (pos < len) {
++        const ch = src.charCodeAt(pos)
++        if (ch === 0x20) {
+           indent++
+-
+-          if (ch === 0x09) {
+-            offset += 4 - offset % 4
+-          } else {
+-            offset++
+-          }
+-          continue
++          offset++
++          pos++
++        } else if (ch === 0x09) {
++          indent++
++          offset += 4 - (offset & 3)
++          pos++
+         } else {
+-          indent_found = true
++          break
+         }
+       }
+ 
+-      if (ch === 0x0A || pos === len - 1) {
+-        if (ch !== 0x0A) { pos++ }
+-        this.bMarks.push(start)
+-        this.eMarks.push(pos)
+-        this.tShift.push(indent)
+-        this.sCount.push(offset)
+-        this.bsCount.push(0)
+-
+-        indent_found = false
+-        indent = 0
+-        offset = 0
+-        start = pos + 1
+-      }
++      const nl = src.indexOf('\n', pos)
++      const end = nl === -1 ? len : nl
++
++      bMarks.push(start)
++      eMarks.push(end)
++      tShift.push(indent)
++      sCount.push(offset)
++      bsCount.push(0)
++
++      start = end + 1
+     }
+ 
+     // Push fake entry to simplify cache bounds checks
+-    this.bMarks.push(s.length)
+-    this.eMarks.push(s.length)
+-    this.tShift.push(0)
+-    this.sCount.push(0)
+-    this.bsCount.push(0)
++    bMarks.push(len)
++    eMarks.push(len)
++    tShift.push(0)
++    sCount.push(0)
++    bsCount.push(0)
+ 
+-    this.lineMax = this.bMarks.length - 1 // don't count last fake line
++    this.lineMax = bMarks.length - 1 // don't count last fake line
+   }
+ 
+   // Push new token to "stream".
+diff --git a/src/rules_block/table.ts b/src/rules_block/table.ts
+index 6552370..89a3091 100644
+--- a/src/rules_block/table.ts
++++ b/src/rules_block/table.ts
+@@ -11,36 +11,32 @@ function getLine (state: StateBlock, line: number) {
+ }
+ 
+ function escapedSplit (str: string) {
+-  const result = []
++  const result: string[] = []
+   const max = str.length
+-
+   let pos = 0
+-  let ch = str.charCodeAt(pos)
+-  let isEscaped = false
+   let lastPos = 0
+   let current = ''
+ 
+   while (pos < max) {
+-    if (ch === 0x7c/* | */) {
+-      if (!isEscaped) {
+-        // pipe separating cells, '|'
+-        result.push(current + str.substring(lastPos, pos))
+-        current = ''
+-        lastPos = pos + 1
+-      } else {
+-        // escaped pipe, '\|'
+-        current += str.substring(lastPos, pos - 1)
+-        lastPos = pos
+-      }
+-    }
++    const pipe = str.indexOf('|', pos)
++    if (pipe === -1) break
+ 
+-    isEscaped = (ch === 0x5c/* \ */)
+-    pos++
+-
+-    ch = str.charCodeAt(pos)
++    if (pipe > 0 && str.charCodeAt(pipe - 1) === 0x5c/* \ */) {
++      // escaped pipe, '\|'
++      current += str.substring(lastPos, pipe - 1)
++      lastPos = pipe
++    } else {
++      // pipe separating cells, '|'
++      const seg = str.substring(lastPos, pipe)
++      result.push(current ? current + seg : seg)
++      current = ''
++      lastPos = pipe + 1
++    }
++    pos = pipe + 1
+   }
+ 
+-  result.push(current + str.substring(lastPos))
++  const tail = str.substring(lastPos)
++  result.push(current ? current + tail : tail)
+ 
+   return result
+ }
+@@ -104,9 +100,9 @@ export default function table (state: StateBlock, startLine: number, endLine: nu
+ 
+     if (!/^:?-+:?$/.test(t)) { return false }
+     if (t.charCodeAt(t.length - 1) === 0x3A/* : */) {
+-      aligns.push(t.charCodeAt(0) === 0x3A/* : */ ? 'center' : 'right')
++      aligns.push(t.charCodeAt(0) === 0x3A/* : */ ? 'text-align:center' : 'text-align:right')
+     } else if (t.charCodeAt(0) === 0x3A/* : */) {
+-      aligns.push('left')
++      aligns.push('text-align:left')
+     } else {
+       aligns.push('')
+     }
+@@ -150,7 +146,7 @@ export default function table (state: StateBlock, startLine: number, endLine: nu
+   for (let i = 0; i < columns.length; i++) {
+     const token_ho = state.push('th_open', 'th', 1)
+     if (aligns[i]) {
+-      token_ho.attrs = [['style', `text-align:${aligns[i]}`]]
++      token_ho.attrs = [['style', aligns[i]]]
+     }
+ 
+     const token_il = state.push('inline', '', 0)
+@@ -199,7 +195,7 @@ export default function table (state: StateBlock, startLine: number, endLine: nu
+     for (let i = 0; i < columnCount; i++) {
+       const token_tdo = state.push('td_open', 'td', 1)
+       if (aligns[i]) {
+-        token_tdo.attrs = [['style', `text-align:${aligns[i]}`]]
++        token_tdo.attrs = [['style', aligns[i]]]
+       }
+ 
+       const token_il = state.push('inline', '', 0)
+diff --git a/src/rules_core/replacements.ts b/src/rules_core/replacements.ts
+index ce9ef10..934953c 100644
+--- a/src/rules_core/replacements.ts
++++ b/src/rules_core/replacements.ts
+@@ -60,18 +60,26 @@ function replace_rare (inlineTokens: Token[]) {
+     const token = inlineTokens[i]
+ 
+     if (token.type === 'text' && !inside_autolink) {
+-      if (RARE_RE.test(token.content)) {
+-        token.content = token.content
+-          .replace(/\+-/g, '±')
+-          // .., ..., ....... -> …
+-          // but ?..... & !..... -> ?.. & !..
+-          .replace(/\.{2,}/g, '…').replace(/([?!])…/g, '$1..')
+-          .replace(/([?!]){4,}/g, '$1$1$1').replace(/,{2,}/g, ',')
+-          // em-dash
+-          .replace(/(^|[^-])---(?=[^-]|$)/mg, '$1\u2014')
+-          // en-dash
+-          .replace(/(^|\s)--(?=\s|$)/mg, '$1\u2013')
+-          .replace(/(^|[^-\s])--(?=[^-\s]|$)/mg, '$1\u2013')
++      let text = token.content
++      if (RARE_RE.test(text)) {
++        if (text.includes('+-')) text = text.replace(/\+-/g, '±')
++        if (text.includes('..')) {
++          text = text.replace(/\.{2,}/g, '…')
++          if (text.includes('…')) text = text.replace(/([?!])…/g, '$1..')
++        }
++        if (text.includes('????') || text.includes('!!!!')) {
++          text = text.replace(/([?!]){4,}/g, '$1$1$1')
++        }
++        if (text.includes(',,')) text = text.replace(/,{2,}/g, ',')
++        if (text.includes('--')) {
++          if (text.includes('---')) text = text.replace(/(^|[^-])---(?=[^-]|$)/mg, '$1\u2014')
++          if (text.includes('--')) {
++            text = text
++              .replace(/(^|\s)--(?=\s|$)/mg, '$1\u2013')
++              .replace(/(^|[^-\s])--(?=[^-\s]|$)/mg, '$1\u2013')
++          }
++        }
++        token.content = text
+       }
+     }
+ 
+diff --git a/src/rules_core/state_core.ts b/src/rules_core/state_core.ts
+index e4decdc..893356e 100644
+--- a/src/rules_core/state_core.ts
++++ b/src/rules_core/state_core.ts
+@@ -6,17 +6,20 @@ import type { Env } from '../types.ts'
+ class StateCore {
+   declare src: string
+   declare env: Env
+-  tokens: Token[] = []
+-  inlineMode = false
++  declare tokens: Token[]
++  declare inlineMode: boolean
+   declare md: MarkdownIt
+ 
+   // re-export Token class to use in core rules
+-  Token = Token
++  declare Token: typeof Token
+ 
+   constructor (src: string, md: MarkdownIt, env: Env) {
+     this.src = src
+     this.env = env
++    this.tokens = []
++    this.inlineMode = false
+     this.md = md // link to parser instance
++    this.Token = Token
+   }
+ }
+ 
+diff --git a/src/rules_core/text_join.ts b/src/rules_core/text_join.ts
+index 8070e21..ab48732 100644
+--- a/src/rules_core/text_join.ts
++++ b/src/rules_core/text_join.ts
+@@ -42,14 +42,26 @@ export default function text_join (state: StateCore): void {
+ 
+     const tokens = blockTokens[j].children!
+     const max = tokens.length
++    if (max === 0) continue
+ 
++    let needsJoin = false
++    let prevIsText = false
+     for (curr = 0; curr < max; curr++) {
+-      if (tokens[curr].type === 'text_special') tokens[curr].type = 'text'
++      const tok = tokens[curr]
++      let isText = tok.type === 'text'
++      if (!isText && tok.type === 'text_special') {
++        tok.type = 'text'
++        isText = true
++      }
++      if (isText && prevIsText) needsJoin = true
++      prevIsText = isText
+ 
+       // image `alt` is parsed into its own token tree
+-      if (tokens[curr].children) join_alt(tokens[curr].children!)
++      if (tok.children) join_alt(tok.children)
+     }
+ 
++    if (!needsJoin) continue
++
+     for (curr = last = 0; curr < max; curr++) {
+       if (tokens[curr].type === 'text' &&
+           curr + 1 < max &&
+diff --git a/src/rules_inline/backticks.ts b/src/rules_inline/backticks.ts
+index 144e91e..f1ffd72 100644
+--- a/src/rules_inline/backticks.ts
++++ b/src/rules_inline/backticks.ts
+@@ -7,11 +7,12 @@ import type StateInline from './state_inline.ts'
+ // walks it, and stays valid across lookaheads and narrowed ranges.
+ function buildLastRuns (src: string): Record<number, number> {
+   const lastRuns: Record<number, number> = {}
++  const len = src.length
+   let pos = 0
+ 
+   while ((pos = src.indexOf('`', pos)) !== -1) {
+     const start = pos
+-    while (src.charCodeAt(++pos) === 0x60/* ` */) { /* scan run length */ }
++    while (++pos < len && src.charCodeAt(pos) === 0x60/* ` */) { /* scan run length */ }
+     lastRuns[pos - start] = start
+   }
+ 
+@@ -45,8 +46,10 @@ export default function backtick (state: StateInline, silent: boolean): boolean
+     while ((matchStart = state.src.indexOf('`', matchEnd)) !== -1 && matchStart < max) {
+       // Measure the whole run, not just its part inside the current range,
+       // otherwise a run straddling `max` would be mistaken for a shorter one
++      const src = state.src
++      const srcLen = src.length
+       matchEnd = matchStart + 1
+-      while (state.src.charCodeAt(matchEnd) === 0x60/* ` */) { matchEnd++ }
++      while (matchEnd < srcLen && src.charCodeAt(matchEnd) === 0x60/* ` */) { matchEnd++ }
+ 
+       if (matchEnd > max) break
+ 
+@@ -54,7 +57,8 @@ export default function backtick (state: StateInline, silent: boolean): boolean
+         if (!silent) {
+           const token = state.push('code_inline', 'code', 0)
+           token.markup = marker
+-          let content = state.src.slice(pos, matchStart).replace(/\n/g, ' ')
++          let content = src.slice(pos, matchStart)
++          if (content.includes('\n')) content = content.replace(/\n/g, ' ')
+ 
+           // Strip one space from each side, unless the content is all spaces
+           if (content.startsWith(' ') && content.endsWith(' ') && /[^ ]/.test(content)) {
+diff --git a/src/rules_inline/balance_pairs.ts b/src/rules_inline/balance_pairs.ts
+index 3cf592b..938bf43 100644
+--- a/src/rules_inline/balance_pairs.ts
++++ b/src/rules_inline/balance_pairs.ts
+@@ -115,14 +115,14 @@ function processDelimiters (delimiters: Delimiter[]) {
+ 
+ export default function link_pairs (state: StateInline): void {
+   const tokens_meta = state.tokens_meta
+-  const max = state.tokens_meta.length
+-
+-  processDelimiters(state.delimiters)
++  const max = tokens_meta.length
++  const rootDelims = state.delimiters
++  if (rootDelims.length > 0) processDelimiters(rootDelims)
+ 
+   for (let curr = 0; curr < max; curr++) {
+-    const delimiters = tokens_meta[curr]?.delimiters
+-    if (delimiters) {
+-      processDelimiters(delimiters)
++    const meta = tokens_meta[curr]
++    if (meta !== undefined && meta.delimiters && meta.delimiters.length > 0) {
++      processDelimiters(meta.delimiters)
+     }
+   }
+ }
+diff --git a/src/rules_inline/emphasis.ts b/src/rules_inline/emphasis.ts
+index de194c1..e39d767 100644
+--- a/src/rules_inline/emphasis.ts
++++ b/src/rules_inline/emphasis.ts
+@@ -109,14 +109,14 @@ function postProcess (state: StateInline, delimiters: Delimiter[]) {
+ //
+ function emphasis_post_process (state: StateInline): void {
+   const tokens_meta = state.tokens_meta
+-  const max = state.tokens_meta.length
+-
+-  postProcess(state, state.delimiters)
++  const max = tokens_meta.length
++  const rootDelims = state.delimiters
++  if (rootDelims.length > 0) postProcess(state, rootDelims)
+ 
+   for (let curr = 0; curr < max; curr++) {
+-    const delimiters = tokens_meta[curr]?.delimiters
+-    if (delimiters) {
+-      postProcess(state, delimiters)
++    const meta = tokens_meta[curr]
++    if (meta !== undefined && meta.delimiters && meta.delimiters.length > 0) {
++      postProcess(state, meta.delimiters)
+     }
+   }
+ }
+diff --git a/src/rules_inline/fragments_join.ts b/src/rules_inline/fragments_join.ts
+index 82b41f0..8f8ff25 100644
+--- a/src/rules_inline/fragments_join.ts
++++ b/src/rules_inline/fragments_join.ts
+@@ -13,7 +13,12 @@ export default function fragments_join (state: StateInline): void {
+   let curr, last
+   let level = 0
+   const tokens = state.tokens
+-  const max = state.tokens.length
++  const max = tokens.length
++  if (max === 0) return
++  if (max === 1 && tokens[0].nesting === 0) {
++    tokens[0].level = 0
++    return
++  }
+ 
+   for (curr = last = 0; curr < max; curr++) {
+     // re-calculate levels after emphasis/strikethrough turns some text nodes
+diff --git a/src/rules_inline/state_inline.ts b/src/rules_inline/state_inline.ts
+index d755e8a..7686bd1 100644
+--- a/src/rules_inline/state_inline.ts
++++ b/src/rules_inline/state_inline.ts
+@@ -23,27 +23,27 @@ class StateInline {
+   declare tokens: Token[]
+   declare tokens_meta: Array<StateTokenMeta | undefined>
+ 
+-  pos = 0
++  declare pos: number
+   declare posMax: number
+-  level = 0
+-  pending = ''
+-  pendingLevel = 0
++  declare level: number
++  declare pending: string
++  declare pendingLevel: number
+ 
+   // Stores { start: end } pairs. Useful for backtrack
+   // optimization of pairs parse (emphasis, strikes).
+-  cache: Record<number, number> = {}
++  declare cache: Record<number, number>
+ 
+   // Opening bracket => closing bracket, or -1. Only images allow nested links.
+-  // Sparse offsets can make V8 repeatedly switch an object's indexed storage
+-  // between an array and a dictionary, copying the cache each time.
+-  linkLabelEnds?: Map<number, number>
+-  imageLabelEnds?: Map<number, number>
++  // Sparse offsets can make V8 repeatedly convert an array to dictionary mode,
++  // so keep these as maps.
++  declare linkLabelEnds: Map<number, number> | undefined
++  declare imageLabelEnds: Map<number, number> | undefined
+ 
+-  // backtick run length => position of its last run, built lazily on first use
+-  backticks: Record<number, number> = {}
+-  backticksScanned = false
++  // Position of the last backtick run of each length, used by the backtick rule.
++  declare backticks: Record<number, number>
++  declare backticksScanned: boolean
+ 
+-  // Last occurrence of each HTML terminator. src.length until the first
++  // Position of the last inline HTML terminator. src.length until the first
+   // failed search, -1 if the terminator is absent.
+   declare htmlCommentEnd: number
+   declare htmlCdataEnd: number
+@@ -52,29 +52,44 @@ class StateInline {
+ 
+   // Counter used to disable inline linkify-it execution
+   // inside <a> and markdown links
+-  linkLevel = 0
++  declare linkLevel: number
+ 
+   // List of emphasis-like delimiters for current tag
+-  delimiters: Delimiter[] = []
++  declare delimiters: Delimiter[]
+ 
+   // Stack of delimiter lists for upper level tags
+-  _prev_delimiters: Delimiter[][] = []
++  declare _prev_delimiters: Delimiter[][]
+ 
+   // re-export Token class to use in block rules
+-  Token = Token
++  declare Token: typeof Token
+ 
+   constructor (src: string, md: MarkdownIt, env: Env, outTokens: Token[]) {
++    // Init fields in constructor to avoid slow transpiled _defineProperty calls
++    const len = src.length
+     this.src = src
+     this.env = env
+     this.md = md
+     this.tokens = outTokens
+-    this.tokens_meta = Array(outTokens.length)
++    this.tokens_meta = outTokens.length === 0 ? [] : new Array(outTokens.length)
+ 
+-    this.posMax = src.length
+-    this.htmlCommentEnd = src.length
+-    this.htmlCdataEnd = src.length
+-    this.htmlPiEnd = src.length
+-    this.htmlDeclarationEnd = src.length
++    this.pos = 0
++    this.posMax = len
++    this.level = 0
++    this.pending = ''
++    this.pendingLevel = 0
++    this.cache = {}
++    this.linkLabelEnds = undefined
++    this.imageLabelEnds = undefined
++    this.backticks = {}
++    this.backticksScanned = false
++    this.htmlCommentEnd = len
++    this.htmlCdataEnd = len
++    this.htmlPiEnd = len
++    this.htmlDeclarationEnd = len
++    this.linkLevel = 0
++    this.delimiters = []
++    this._prev_delimiters = []
++    this.Token = Token
+   }
+ 
+   // Flush pending text
+@@ -165,7 +180,7 @@ class StateInline {
+     let nextChar = pos < max ? this.src.charCodeAt(pos) : 0x20
+     if ((nextChar & 0xFC00) === 0xD800) {
+       // high surrogate => add low one, replace broken pair with U+FFFD
+-      const lowSurr = this.src.charCodeAt(pos + 1)
++      const lowSurr = pos + 1 < max ? this.src.charCodeAt(pos + 1) : 0
+       nextChar = (lowSurr & 0xFC00) === 0xDC00
+         ? 0x10000 + ((nextChar - 0xD800) << 10) + (lowSurr - 0xDC00)
+         : 0xFFFD
+diff --git a/src/rules_inline/strikethrough.ts b/src/rules_inline/strikethrough.ts
+index 7f9e443..8bc2d64 100644
+--- a/src/rules_inline/strikethrough.ts
++++ b/src/rules_inline/strikethrough.ts
+@@ -113,14 +113,14 @@ function postProcess (state: StateInline, delimiters: Delimiter[]) {
+ //
+ function strikethrough_postProcess (state: StateInline): void {
+   const tokens_meta = state.tokens_meta
+-  const max = state.tokens_meta.length
+-
+-  postProcess(state, state.delimiters)
++  const max = tokens_meta.length
++  const rootDelims = state.delimiters
++  if (rootDelims.length > 0) postProcess(state, rootDelims)
+ 
+   for (let curr = 0; curr < max; curr++) {
+-    const delimiters = tokens_meta[curr]?.delimiters
+-    if (delimiters) {
+-      postProcess(state, delimiters)
++    const meta = tokens_meta[curr]
++    if (meta !== undefined && meta.delimiters && meta.delimiters.length > 0) {
++      postProcess(state, meta.delimiters)
+     }
+   }
+ }
+diff --git a/src/rules_inline/text.ts b/src/rules_inline/text.ts
+index 57eae6b..b92f505 100644
+--- a/src/rules_inline/text.ts
++++ b/src/rules_inline/text.ts
+@@ -5,84 +5,52 @@ import type StateInline from './state_inline.ts'
+ 
+ // Rule to skip pure text
+ // '{}$%@~+=:' reserved for extentions
+-
+-// !, ", #, $, %, &, ', (, ), *, +, ,, -, ., /, :, ;, <, =, >, ?, @, [, \, ], ^, _, `, {, |, }, or ~
+-
+-// !!!! Don't confuse with "Markdown ASCII Punctuation" chars
+-// http://spec.commonmark.org/0.15/#ascii-punctuation-character
+-function isTerminatorChar (ch: number) {
+-  switch (ch) {
+-    case 0x0A/* \n */:
+-    case 0x21/* ! */:
+-    case 0x23/* # */:
+-    case 0x24/* $ */:
+-    case 0x25/* % */:
+-    case 0x26/* & */:
+-    case 0x2A/* * */:
+-    case 0x2B/* + */:
+-    case 0x2D/* - */:
+-    case 0x3A/* : */:
+-    case 0x3C/* < */:
+-    case 0x3D/* = */:
+-    case 0x3E/* > */:
+-    case 0x40/* @ */:
+-    case 0x5B/* [ */:
+-    case 0x5C/* \ */:
+-    case 0x5D/* ] */:
+-    case 0x5E/* ^ */:
+-    case 0x5F/* _ */:
+-    case 0x60/* ` */:
+-    case 0x7B/* { */:
+-    case 0x7D/* } */:
+-    case 0x7E/* ~ */:
+-      return true
+-    default:
+-      return false
+-  }
+-}
++// Precomputed 128-byte ASCII terminator lookup table (O(1), single branch)
++const TERMINATOR_TABLE = new Uint8Array(128)
++TERMINATOR_TABLE[0x0A] = 1 // \n
++TERMINATOR_TABLE[0x21] = 1 // !
++TERMINATOR_TABLE[0x23] = 1 // #
++TERMINATOR_TABLE[0x24] = 1 // $
++TERMINATOR_TABLE[0x25] = 1 // %
++TERMINATOR_TABLE[0x26] = 1 // &
++TERMINATOR_TABLE[0x2A] = 1 // *
++TERMINATOR_TABLE[0x2B] = 1 // +
++TERMINATOR_TABLE[0x2D] = 1 // -
++TERMINATOR_TABLE[0x3A] = 1 // :
++TERMINATOR_TABLE[0x3C] = 1 // <
++TERMINATOR_TABLE[0x3D] = 1 // =
++TERMINATOR_TABLE[0x3E] = 1 // >
++TERMINATOR_TABLE[0x40] = 1 // @
++TERMINATOR_TABLE[0x5B] = 1 // [
++TERMINATOR_TABLE[0x5C] = 1 // \
++TERMINATOR_TABLE[0x5D] = 1 // ]
++TERMINATOR_TABLE[0x5E] = 1 // ^
++TERMINATOR_TABLE[0x5F] = 1 // _
++TERMINATOR_TABLE[0x60] = 1 // `
++TERMINATOR_TABLE[0x7B] = 1 // {
++TERMINATOR_TABLE[0x7D] = 1 // }
++TERMINATOR_TABLE[0x7E] = 1 // ~
+ 
+ export default function text (state: StateInline, silent: boolean): boolean {
+-  let pos = state.pos
+-
+-  while (pos < state.posMax && !isTerminatorChar(state.src.charCodeAt(pos))) {
++  const src = state.src
++  const max = state.posMax
++  const start = state.pos
++  let pos = start
++
++  while (pos < max) {
++    const ch = src.charCodeAt(pos)
++    if (ch < 128 && TERMINATOR_TABLE[ch] !== 0) break
+     pos++
+   }
+ 
+-  if (pos === state.pos) { return false }
++  if (pos === start) { return false }
+ 
+-  if (!silent) { state.pending += state.src.slice(state.pos, pos) }
++  if (!silent) {
++    const chunk = src.slice(start, pos)
++    state.pending = state.pending ? state.pending + chunk : chunk
++  }
+ 
+   state.pos = pos
+ 
+   return true
+ }
+-
+-// Alternative implementation, for memory.
+-//
+-// It costs 10% of performance, but allows extend terminators list, if place it
+-// to `ParserInline` property. Probably, will switch to it sometime, such
+-// flexibility required.
+-
+-/*
+-var TERMINATOR_RE = /[\n!#$%&*+\-:<=>@[\\\]^_`{}~]/;
+-
+-module.exports = function text(state, silent) {
+-  var pos = state.pos,
+-      idx = state.src.slice(pos).search(TERMINATOR_RE);
+-
+-  // first char is terminator -> empty text
+-  if (idx === 0) { return false; }
+-
+-  // no terminator -> text till end of string
+-  if (idx < 0) {
+-    if (!silent) { state.pending += state.src.slice(pos); }
+-    state.pos = state.src.length;
+-    return true;
+-  }
+-
+-  if (!silent) { state.pending += state.src.slice(pos, pos + idx); }
+-
+-  state.pos += idx;
+-
+-  return true;
+-}; */
