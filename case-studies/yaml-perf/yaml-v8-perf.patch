@@ -1,0 +1,2716 @@
+diff --git a/src/compose/compose-scalar.ts b/src/compose/compose-scalar.ts
+index 43ed4a6..902b02b 100644
+--- a/src/compose/compose-scalar.ts
++++ b/src/compose/compose-scalar.ts
+@@ -34,17 +34,21 @@ export function composeScalar(
+   else tag = ctx.schema.scalar
+ 
+   let scalar: Scalar
+-  try {
+-    const res = tag.resolve(
+-      value,
+-      msg => onError(tagToken ?? token, 'TAG_RESOLVE_FAILED', msg),
+-      ctx.options
+-    )
+-    scalar = res instanceof Scalar ? res : new Scalar(res)
+-  } catch (error) {
+-    const msg = error instanceof Error ? error.message : String(error)
+-    onError(tagToken ?? token, 'TAG_RESOLVE_FAILED', msg)
++  if (tag === ctx.schema.scalar) {
+     scalar = new Scalar(value)
++  } else {
++    try {
++      const res = tag.resolve(
++        value,
++        msg => onError(tagToken ?? token, 'TAG_RESOLVE_FAILED', msg),
++        ctx.options
++      )
++      scalar = res instanceof Scalar ? res : new Scalar(res)
++    } catch (error) {
++      const msg = error instanceof Error ? error.message : String(error)
++      onError(tagToken ?? token, 'TAG_RESOLVE_FAILED', msg)
++      scalar = new Scalar(value)
++    }
+   }
+   scalar.range = range
+   scalar.source = value
+@@ -88,7 +92,50 @@ function findScalarTagByName(
+   return schema.scalar
+ }
+ 
+-const schemaTagsWithTest = new WeakMap<Schema, ScalarTag[]>()
++interface CachedScalarTags {
++  tags: ScalarTag[]
++  isDefaultCore: boolean
++}
++
++const schemaTagsWithTest = new WeakMap<Schema, CachedScalarTags>()
++
++function canMatchCoreScalar(value: string): boolean {
++  if (value.length === 0) return true // empty -> null
++  const c = value.charCodeAt(0)
++  // 0-9 (48..57), '+' (43), '-' (45), '.' (46), '~' (126),
++  // 'n'(110), 'N'(78), 't'(116), 'T'(84), 'f'(102), 'F'(70)
++  return (
++    (c >= 48 && c <= 57) ||
++    c === 45 || c === 43 || c === 46 || c === 126 ||
++    c === 110 || c === 78 || c === 116 || c === 84 || c === 102 || c === 70
++  )
++}
++
++function getCachedScalarTags(schema: Schema): CachedScalarTags {
++  let cached = schemaTagsWithTest.get(schema)
++  if (!cached) {
++    const tags: ScalarTag[] = []
++    let isDefaultCore = schema.name === 'core'
++    for (let i = 0; i < schema.tags.length; ++i) {
++      const t = schema.tags[i]
++      if (t.test !== undefined && (t.default === true || t.default === 'key')) {
++        tags.push(t)
++        const tn = t.tag
++        if (
++          tn !== 'tag:yaml.org,2002:null' &&
++          tn !== 'tag:yaml.org,2002:bool' &&
++          tn !== 'tag:yaml.org,2002:int' &&
++          tn !== 'tag:yaml.org,2002:float'
++        ) {
++          isDefaultCore = false
++        }
++      }
++    }
++    cached = { tags, isDefaultCore }
++    schemaTagsWithTest.set(schema, cached)
++  }
++  return cached
++}
+ 
+ function findScalarTagByTest(
+   { atKey, directives, schema }: ComposeContext,
+@@ -96,25 +143,27 @@ function findScalarTagByTest(
+   token: FlowScalar,
+   onError: ComposeErrorHandler
+ ) {
+-  let schemaTags = schemaTagsWithTest.get(schema)
+-  if (!schemaTags) {
+-    schemaTags = schema.tags.filter(
+-      (t): t is ScalarTag =>
+-        t.test !== undefined && (t.default === true || t.default === 'key')
+-    )
+-    schemaTagsWithTest.set(schema, schemaTags)
++  const { tags: schemaTags, isDefaultCore } = getCachedScalarTags(schema)
++  let tag: ScalarTag = schema.scalar
++  if (!isDefaultCore || canMatchCoreScalar(value)) {
++    for (let i = 0; i < schemaTags.length; ++i) {
++      const t = schemaTags[i]
++      if ((t.default === true || (atKey && t.default === 'key')) && t.test!(value)) {
++        tag = t
++        break
++      }
++    }
+   }
+-  const tag =
+-    schemaTags.find(
+-      t =>
+-        (t.default === true || (atKey && t.default === 'key')) &&
+-        t.test?.(value)
+-    ) ?? schema.scalar
+ 
+   if (schema.compat) {
+-    const compat =
+-      schema.compat.find(tag => tag.default && tag.test?.(value)) ??
+-      schema.scalar
++    let compat: ScalarTag = schema.scalar
++    for (let i = 0; i < schema.compat.length; ++i) {
++      const ct = schema.compat[i]
++      if (ct.default && ct.test?.(value)) {
++        compat = ct
++        break
++      }
++    }
+     if (tag.tag !== compat.tag) {
+       const ts = directives.tagString(tag.tag)
+       const cs = directives.tagString(compat.tag)
+diff --git a/src/compose/resolve-block-map.ts b/src/compose/resolve-block-map.ts
+index f750be2..77793fc 100644
+--- a/src/compose/resolve-block-map.ts
++++ b/src/compose/resolve-block-map.ts
+@@ -5,11 +5,12 @@ import type { BlockMap } from '../parse/cst.ts'
+ import type { CollectionTag } from '../schema/types.ts'
+ import type { ComposeContext, ComposeNode } from './compose-node.ts'
+ import type { ComposeErrorHandler } from './composer.ts'
+-import { resolveProps } from './resolve-props.ts'
++import { resolvePropsFast } from './resolve-props.ts'
+ import { containsNewline } from './util-contains-newline.ts'
+ import { flowIndentCheck } from './util-flow-indent-check.ts'
+ 
+ const startColMsg = 'All mapping items must start at the same column'
++const EMPTY_TOKENS: never[] = []
+ 
+ export function resolveBlockMap(
+   { composeNode, composeEmptyNode }: ComposeNode,
+@@ -24,18 +25,22 @@ export function resolveBlockMap(
+   if (ctx.atRoot) ctx.atRoot = false
+   let offset = bm.offset
+   let commentEnd: number | null = null
+-  for (const collItem of bm.items) {
++  const items = bm.items
++  for (let i = 0; i < items.length; ++i) {
++    const collItem = items[i]
+     const { start, key, sep, value } = collItem
+ 
+     // key properties
+-    const keyProps = resolveProps(start, {
+-      indicator: 'explicit-key-ind',
+-      next: key ?? sep?.[0],
++    const keyProps = resolvePropsFast(
++      start,
++      undefined,
++      'explicit-key-ind',
++      key ?? sep?.[0],
+       offset,
+       onError,
+-      parentIndent: bm.indent,
+-      startOnNewline: true
+-    })
++      bm.indent,
++      true
++    )
+     const implicitKey = !keyProps.found
+     if (implicitKey) {
+       if (key) {
+@@ -76,18 +81,22 @@ export function resolveBlockMap(
+     if (ctx.schema.compat) flowIndentCheck(bm.indent, key, onError)
+     ctx.atKey = false
+ 
+-    if (map.has(keyNode))
++    const mk = ctx.schema.mapKey(keyNode)
++    const hasDup = map.values.has(mk)
++    if (hasDup)
+       onError(keyStart, 'DUPLICATE_KEY', 'Map keys must be unique')
+ 
+     // value properties
+-    const valueProps = resolveProps(sep ?? [], {
+-      indicator: 'map-value-ind',
+-      next: value,
+-      offset: keyNode.range![2],
++    const valueProps = resolvePropsFast(
++      sep ?? EMPTY_TOKENS,
++      undefined,
++      'map-value-ind',
++      value,
++      keyNode.range![2],
+       onError,
+-      parentIndent: bm.indent,
+-      startOnNewline: !key || key.type === 'block-scalar'
+-    })
++      bm.indent,
++      !key || key.type === 'block-scalar'
++    )
+     offset = valueProps.end
+ 
+     if (valueProps.found) {
+@@ -128,7 +137,8 @@ export function resolveBlockMap(
+       } else {
+         const pair = new Pair(keyNode, valueNode)
+         if (ctx.options.keepSourceTokens) pair.srcToken = collItem
+-        map.set(pair)
++        if (hasDup) map.set(pair)
++        else map.values.set(mk, pair)
+       }
+     } else {
+       // key with no value
+@@ -147,7 +157,8 @@ export function resolveBlockMap(
+       } else {
+         const pair = new Pair(keyNode)
+         if (ctx.options.keepSourceTokens) pair.srcToken = collItem
+-        map.set(pair)
++        if (hasDup) map.set(pair)
++        else map.values.set(mk, pair)
+       }
+     }
+   }
+diff --git a/src/compose/resolve-block-seq.ts b/src/compose/resolve-block-seq.ts
+index 9717d1c..3b75825 100644
+--- a/src/compose/resolve-block-seq.ts
++++ b/src/compose/resolve-block-seq.ts
+@@ -3,7 +3,7 @@ import type { BlockSequence } from '../parse/cst.ts'
+ import type { CollectionTag } from '../schema/types.ts'
+ import type { ComposeContext, ComposeNode } from './compose-node.ts'
+ import type { ComposeErrorHandler } from './composer.ts'
+-import { resolveProps } from './resolve-props.ts'
++import { resolvePropsFast } from './resolve-props.ts'
+ import { flowIndentCheck } from './util-flow-indent-check.ts'
+ 
+ export function resolveBlockSeq(
+@@ -20,15 +20,19 @@ export function resolveBlockSeq(
+   if (ctx.atKey) ctx.atKey = false
+   let offset = bs.offset
+   let commentEnd: number | null = null
+-  for (const { start, value } of bs.items) {
+-    const props = resolveProps(start, {
+-      indicator: 'seq-item-ind',
+-      next: value,
++  const items = bs.items
++  for (let i = 0; i < items.length; ++i) {
++    const { start, value } = items[i]
++    const props = resolvePropsFast(
++      start,
++      undefined,
++      'seq-item-ind',
++      value,
+       offset,
+       onError,
+-      parentIndent: bs.indent,
+-      startOnNewline: true
+-    })
++      bs.indent,
++      true
++    )
+     if (!props.found) {
+       if (props.anchor || props.tag || value) {
+         if (value?.type === 'block-seq')
+diff --git a/src/compose/resolve-flow-collection.ts b/src/compose/resolve-flow-collection.ts
+index 3ebc173..61302c0 100644
+--- a/src/compose/resolve-flow-collection.ts
++++ b/src/compose/resolve-flow-collection.ts
+@@ -8,10 +8,11 @@ import type { CollectionTag } from '../schema/types.ts'
+ import type { ComposeContext, ComposeNode } from './compose-node.ts'
+ import type { ComposeErrorHandler } from './composer.ts'
+ import { resolveEnd } from './resolve-end.ts'
+-import { resolveProps } from './resolve-props.ts'
++import { resolvePropsFast } from './resolve-props.ts'
+ import { containsNewline } from './util-contains-newline.ts'
+ 
+ const blockMsg = 'Block collections are not allowed within flow collections'
++const EMPTY_TOKENS: never[] = []
+ const isBlock = (token: Token | null | undefined) =>
+   token && (token.type === 'block-map' || token.type === 'block-seq')
+ 
+@@ -38,15 +39,16 @@ export function resolveFlowCollection(
+     const collItem = fc.items[i]
+     const { start, key, sep, value } = collItem
+ 
+-    const props = resolveProps(start, {
+-      flow: fcName,
+-      indicator: 'explicit-key-ind',
+-      next: key ?? sep?.[0],
++    const props = resolvePropsFast(
++      start,
++      fcName,
++      'explicit-key-ind',
++      key ?? sep?.[0],
+       offset,
+       onError,
+-      parentIndent: fc.indent,
+-      startOnNewline: false
+-    })
++      fc.indent,
++      false
++    )
+     if (!props.found) {
+       if (!props.anchor && !props.tag && !sep && !value) {
+         if (i === 0 && props.comma)
+@@ -129,15 +131,16 @@ export function resolveFlowCollection(
+       ctx.atKey = false
+ 
+       // value properties
+-      const valueProps = resolveProps(sep ?? [], {
+-        flow: fcName,
+-        indicator: 'map-value-ind',
+-        next: value,
+-        offset: keyNode.range![2],
++      const valueProps = resolvePropsFast(
++        sep ?? EMPTY_TOKENS,
++        fcName,
++        'map-value-ind',
++        value,
++        keyNode.range![2],
+         onError,
+-        parentIndent: fc.indent,
+-        startOnNewline: false
+-      })
++        fc.indent,
++        false
++      )
+ 
+       if (valueProps.found) {
+         if (!isMap && !props.found && ctx.options.strict) {
+diff --git a/src/compose/resolve-flow-scalar.ts b/src/compose/resolve-flow-scalar.ts
+index f82f0c4..4f2b1e7 100644
+--- a/src/compose/resolve-flow-scalar.ts
++++ b/src/compose/resolve-flow-scalar.ts
+@@ -24,22 +24,20 @@ export function resolveFlowScalar(
+   const { offset, type, source, end } = scalar
+   let _type: Scalar.PLAIN | Scalar.QUOTE_DOUBLE | Scalar.QUOTE_SINGLE
+   let value: string
+-  const _onError: FlowScalarErrorHandler = (rel, code, msg) =>
+-    onError(offset + rel, code, msg)
+   switch (type) {
+     case 'scalar':
+       _type = Scalar.PLAIN
+-      value = plainValue(source, _onError)
++      value = plainValue(source, offset, onError)
+       break
+ 
+     case 'single-quoted-scalar':
+       _type = Scalar.QUOTE_SINGLE
+-      value = singleQuotedValue(source, _onError)
++      value = singleQuotedValue(source, offset, onError)
+       break
+ 
+     case 'double-quoted-scalar':
+       _type = Scalar.QUOTE_DOUBLE
+-      value = doubleQuotedValue(source, _onError)
++      value = doubleQuotedValue(source, offset, onError)
+       break
+ 
+     /* istanbul ignore next should not happen */
+@@ -58,6 +56,14 @@ export function resolveFlowScalar(
+   }
+ 
+   const valueEnd = offset + source.length
++  if (!end) {
++    return {
++      value,
++      type: _type,
++      comment: '',
++      range: [offset, valueEnd, valueEnd]
++    }
++  }
+   const re = resolveEnd(end, valueEnd, strict, onError)
+   return {
+     value,
+@@ -67,39 +73,46 @@ export function resolveFlowScalar(
+   }
+ }
+ 
+-function plainValue(source: string, onError: FlowScalarErrorHandler) {
+-  let badChar = ''
+-  switch (source[0]) {
+-    /* istanbul ignore next should not happen */
+-    case '\t':
+-      badChar = 'a tab character'
+-      break
+-    case ',':
+-      badChar = 'flow indicator character ,'
+-      break
+-    case '%':
+-      badChar = 'directive indicator character %'
+-      break
+-    case '|':
+-    case '>': {
+-      badChar = `block scalar indicator ${source[0]}`
+-      break
+-    }
+-    case '@':
+-    case '`': {
+-      badChar = `reserved character ${source[0]}`
+-      break
++function plainValue(source: string, offset: number, onError: ComposeErrorHandler) {
++  if (source.length > 0) {
++    const c0 = source.charCodeAt(0)
++    if (
++      c0 === 9 || c0 === 44 || c0 === 37 || c0 === 124 ||
++      c0 === 62 || c0 === 64 || c0 === 96
++    ) {
++      let badChar = ''
++      switch (c0) {
++        case 9:
++          badChar = 'a tab character'
++          break
++        case 44:
++          badChar = 'flow indicator character ,'
++          break
++        case 37:
++          badChar = 'directive indicator character %'
++          break
++        case 124:
++        case 62:
++          badChar = `block scalar indicator ${source[0]}`
++          break
++        case 64:
++        case 96:
++          badChar = `reserved character ${source[0]}`
++          break
++      }
++      onError(offset, 'BAD_SCALAR_START', `Plain value cannot start with ${badChar}`)
+     }
+   }
+-  if (badChar)
+-    onError(0, 'BAD_SCALAR_START', `Plain value cannot start with ${badChar}`)
+-  return foldLines(source)
++  return !source.includes('\n') ? source : foldLines(source)
+ }
+ 
+-function singleQuotedValue(source: string, onError: FlowScalarErrorHandler) {
+-  if (source[source.length - 1] !== "'" || source.length === 1)
+-    onError(source.length, 'MISSING_CHAR', "Missing closing 'quote")
+-  return foldLines(source.slice(1, -1)).replace(/''/g, "'")
++function singleQuotedValue(source: string, offset: number, onError: ComposeErrorHandler) {
++  const len = source.length
++  if (len === 1 || source.charCodeAt(len - 1) !== 39)
++    onError(offset + len, 'MISSING_CHAR', "Missing closing 'quote")
++  const inner = source.slice(1, -1)
++  const folded = !inner.includes('\n') ? inner : foldLines(inner)
++  return !folded.includes("''") ? folded : folded.replace(/''/g, "'")
+ }
+ 
+ const CHAR_CR = 0x0d
+@@ -154,9 +167,17 @@ function foldLines(source: string) {
+   return res + sep + source.slice(start)
+ }
+ 
+-function doubleQuotedValue(source: string, onError: FlowScalarErrorHandler) {
++function doubleQuotedValue(source: string, offset: number, onError: ComposeErrorHandler) {
++  const len = source.length
++  if (len >= 2 && source.charCodeAt(len - 1) === 34) {
++    if (!source.includes('\\', 1) && !source.includes('\n', 1)) {
++      return source.slice(1, -1)
++    }
++  }
++  const _onError: FlowScalarErrorHandler = (rel, code, msg) =>
++    onError(offset + rel, code, msg)
+   let res = ''
+-  for (let i = 1; i < source.length - 1; ++i) {
++  for (let i = 1; i < len - 1; ++i) {
+     const ch = source[i]
+     if (ch === '\r' && source[i + 1] === '\n') continue
+     if (ch === '\n') {
+@@ -177,11 +198,11 @@ function doubleQuotedValue(source: string, onError: FlowScalarErrorHandler) {
+         while (next === ' ' || next === '\t') next = source[++i + 1]
+       } else if (next === 'x' || next === 'u' || next === 'U') {
+         const length = next === 'x' ? 2 : next === 'u' ? 4 : 8
+-        res += parseCharCode(source, i + 1, length, onError)
++        res += parseCharCode(source, i + 1, length, _onError)
+         i += length
+       } else {
+         const raw = source.substr(i - 1, 2)
+-        onError(i - 1, 'BAD_DQ_ESCAPE', `Invalid escape sequence ${raw}`)
++        _onError(i - 1, 'BAD_DQ_ESCAPE', `Invalid escape sequence ${raw}`)
+         res += raw
+       }
+     } else if (ch === ' ' || ch === '\t') {
+@@ -196,7 +217,7 @@ function doubleQuotedValue(source: string, onError: FlowScalarErrorHandler) {
+     }
+   }
+   if (source[source.length - 1] !== '"' || source.length === 1)
+-    onError(source.length, 'MISSING_CHAR', 'Missing closing "quote')
++    _onError(source.length, 'MISSING_CHAR', 'Missing closing "quote')
+   return res
+ }
+ 
+diff --git a/src/compose/resolve-props.ts b/src/compose/resolve-props.ts
+index 2780ba9..09a53d0 100644
+--- a/src/compose/resolve-props.ts
++++ b/src/compose/resolve-props.ts
+@@ -11,18 +11,7 @@ export interface ResolvePropsArg {
+   startOnNewline: boolean
+ }
+ 
+-export function resolveProps(
+-  tokens: SourceToken[],
+-  {
+-    flow,
+-    indicator,
+-    next,
+-    offset,
+-    onError,
+-    parentIndent,
+-    startOnNewline
+-  }: ResolvePropsArg
+-): {
++export interface ResolvedProps {
+   comma: SourceToken | null
+   found: SourceToken | null
+   spaceBefore: boolean
+@@ -33,7 +22,141 @@ export function resolveProps(
+   newlineAfterProp: SourceToken | null
+   end: number
+   start: number
+-} {
++}
++
++export function resolveProps(
++  tokens: SourceToken[],
++  arg: ResolvePropsArg
++): ResolvedProps {
++  return resolvePropsFast(
++    tokens,
++    arg.flow,
++    arg.indicator,
++    arg.next,
++    arg.offset,
++    arg.onError,
++    arg.parentIndent,
++    arg.startOnNewline
++  )
++}
++
++export function resolvePropsFast(
++  tokens: SourceToken[],
++  flow: 'flow map' | 'flow sequence' | undefined,
++  indicator: 'doc-start' | 'explicit-key-ind' | 'map-value-ind' | 'seq-item-ind',
++  next: Token | null | undefined,
++  offset: number,
++  onError: ComposeErrorHandler,
++  parentIndent: number,
++  startOnNewline: boolean
++): ResolvedProps {
++  const len = tokens.length
++  if (len === 0) {
++    return {
++      comma: null,
++      found: null,
++      spaceBefore: false,
++      comment: '',
++      hasNewline: false,
++      anchor: null,
++      tag: null,
++      newlineAfterProp: null,
++      end: offset,
++      start: offset
++    }
++  }
++  // Fast paths for the overwhelmingly common pure-whitespace / indicator+space cases
++  if (!flow) {
++    const t0 = tokens[0]
++    if (len === 1) {
++      if (t0.type === 'space' && !t0.source.includes('\t')) {
++        const end = t0.offset + t0.source.length
++        return {
++          comma: null,
++          found: null,
++          spaceBefore: false,
++          comment: '',
++          hasNewline: false,
++          anchor: null,
++          tag: null,
++          newlineAfterProp: null,
++          end,
++          start: end
++        }
++      }
++      if (t0.type === indicator) {
++        const end = t0.offset + t0.source.length
++        return {
++          comma: null,
++          found: t0,
++          spaceBefore: false,
++          comment: '',
++          hasNewline: false,
++          anchor: null,
++          tag: null,
++          newlineAfterProp: null,
++          end,
++          start: end
++        }
++      }
++    } else if (len === 2) {
++      const t1 = tokens[1]
++      if (t0.type === indicator && t1.type === 'space' && !t1.source.includes('\t')) {
++        const end = t1.offset + t1.source.length
++        return {
++          comma: null,
++          found: t0,
++          spaceBefore: false,
++          comment: '',
++          hasNewline: false,
++          anchor: null,
++          tag: null,
++          newlineAfterProp: null,
++          end,
++          start: end
++        }
++      }
++      if (t0.type === 'newline' && t1.type === 'space' && !t1.source.includes('\t')) {
++        const end = t1.offset + t1.source.length
++        return {
++          comma: null,
++          found: null,
++          spaceBefore: startOnNewline,
++          comment: '',
++          hasNewline: true,
++          anchor: null,
++          tag: null,
++          newlineAfterProp: null,
++          end,
++          start: end
++        }
++      }
++    } else if (len === 3) {
++      const t1 = tokens[1]
++      const t2 = tokens[2]
++      if (
++        t0.type === indicator &&
++        t1.type === 'newline' &&
++        t2.type === 'space' &&
++        !t2.source.includes('\t')
++      ) {
++        const end = t2.offset + t2.source.length
++        const atNlAfterInd = indicator === 'seq-item-ind' || indicator === 'explicit-key-ind'
++        return {
++          comma: null,
++          found: t0,
++          spaceBefore: atNlAfterInd && indicator !== 'seq-item-ind',
++          comment: '',
++          hasNewline: true,
++          anchor: null,
++          tag: null,
++          newlineAfterProp: null,
++          end,
++          start: end
++        }
++      }
++    }
++  }
+   let spaceBefore = false
+   let atNewline = startOnNewline
+   let hasSpace = startOnNewline
+@@ -49,7 +172,8 @@ export function resolveProps(
+   let found: SourceToken | null = null
+   let start: number | null = null
+   let token: SourceToken | undefined
+-  for (token of tokens) {
++  for (let i = 0; i < len; ++i) {
++    token = tokens[i]
+     if (reqSpace) {
+       if (
+         token.type !== 'space' &&
+diff --git a/src/doc/NodeCreator.ts b/src/doc/NodeCreator.ts
+index 8bcb248..62d47b7 100644
+--- a/src/doc/NodeCreator.ts
++++ b/src/doc/NodeCreator.ts
+@@ -53,20 +53,30 @@ export class NodeCreator {
+   }
+ 
+   create(value: unknown, tagName?: string): Node {
+-    if (value instanceof Document) value = value.value
+-    if (isNode(value)) return value
+-    if (value instanceof Pair) {
+-      const map = this.schema.map.createNode(this, null)
+-      return map.set(value)
++    if (!tagName && !this.#onTagObj) {
++      const tv = typeof value
++      if (tv === 'string' || tv === 'boolean' || tv === 'number' || value === null) {
++        if (isStandardPrimitiveSchema(this.schema)) {
++          return new Scalar(value)
++        }
++      }
+     }
+-    if (
+-      value instanceof String ||
+-      value instanceof Number ||
+-      value instanceof Boolean ||
+-      value instanceof BigInt
+-    ) {
+-      // https://tc39.es/ecma262/#sec-serializejsonproperty
+-      value = value.valueOf()
++    if (value && typeof value === 'object') {
++      if (value instanceof Document) value = value.value
++      if (isNode(value)) return value
++      if (value instanceof Pair) {
++        const map = this.schema.map.createNode(this, null)
++        return map.set(value)
++      }
++      if (
++        value instanceof String ||
++        value instanceof Number ||
++        value instanceof Boolean ||
++        value instanceof BigInt
++      ) {
++        // https://tc39.es/ecma262/#sec-serializejsonproperty
++        value = value.valueOf()
++      }
+     }
+ 
+     // Detect duplicate references to the same object & use Alias nodes for all
+@@ -90,14 +100,31 @@ export class NodeCreator {
+     }
+ 
+     let tagObj: ScalarTag | CollectionTag | undefined
++    const tags = this.schema.tags
+     if (tagName) {
+       if (tagName.startsWith('!!'))
+         tagName = defaultTagPrefix + tagName.slice(2)
+-      const match = this.schema.tags.filter(t => t.tag === tagName)
+-      tagObj = match.find(t => !t.format) ?? match[0]
++      let first: ScalarTag | CollectionTag | undefined
++      for (let i = 0; i < tags.length; ++i) {
++        const t = tags[i]
++        if (t.tag === tagName) {
++          if (!t.format) {
++            tagObj = t
++            break
++          }
++          first ??= t
++        }
++      }
++      tagObj ??= first
+       if (!tagObj) throw new Error(`Tag ${tagName} not found`)
+     } else {
+-      tagObj = this.schema.tags.find(t => t.identify?.(value) && !t.format)
++      for (let i = 0; i < tags.length; ++i) {
++        const t = tags[i]
++        if (!t.format && t.identify?.(value)) {
++          tagObj = t
++          break
++        }
++      }
+     }
+     if (!tagObj) {
+       if (value && typeof (value as any).toJSON === 'function') {
+@@ -157,3 +184,35 @@ export class NodeCreator {
+     }
+   }
+ }
++
++const standardPrimSchemaCache = new WeakMap<Schema, boolean>()
++
++function isStandardPrimitiveSchema(schema: Schema): boolean {
++  let ok = standardPrimSchemaCache.get(schema)
++  if (ok === undefined) {
++    ok = true
++    const tags = schema.tags
++    for (let i = 0; i < tags.length; ++i) {
++      const t = tags[i]
++      if (!t.format && !t.collection) {
++        const tn = t.tag
++        if (
++          tn !== 'tag:yaml.org,2002:str' &&
++          tn !== 'tag:yaml.org,2002:null' &&
++          tn !== 'tag:yaml.org,2002:bool' &&
++          tn !== 'tag:yaml.org,2002:int' &&
++          tn !== 'tag:yaml.org,2002:float'
++        ) {
++          ok = false
++          break
++        }
++        if (t.createNode && tn !== 'tag:yaml.org,2002:null') {
++          ok = false
++          break
++        }
++      }
++    }
++    standardPrimSchemaCache.set(schema, ok)
++  }
++  return ok
++}
+diff --git a/src/doc/directives.ts b/src/doc/directives.ts
+index 38f8445..57f0271 100644
+--- a/src/doc/directives.ts
++++ b/src/doc/directives.ts
+@@ -176,21 +176,28 @@ export class Directives {
+       ? [`%YAML ${this.yaml.version || '1.2'}`]
+       : []
+ 
+-    const tagEntries = Object.entries(this.tags)
+-
+-    let tagNames: string[]
+-    if (doc && tagEntries.length > 0) {
+-      const tags: Record<string, boolean> = {}
+-      visit(doc.value, (_key, node: any) => {
+-        if (node?.tag) tags[node.tag] = true
+-      })
+-      tagNames = Object.keys(tags)
+-    } else tagNames = []
+-
+-    for (const [handle, prefix] of tagEntries) {
++    const customEntries: Array<[string, string]> = []
++    for (const handle in this.tags) {
++      const prefix = this.tags[handle]
+       if (handle === '!!' && prefix === 'tag:yaml.org,2002:') continue
+-      if (!doc || tagNames.some(tn => tn.startsWith(prefix)))
+-        lines.push(`%TAG ${handle} ${prefix}`)
++      customEntries.push([handle, prefix])
++    }
++
++    if (customEntries.length > 0) {
++      let tagNames: string[]
++      if (doc) {
++        const tags: Record<string, boolean> = {}
++        visit(doc.value, (_key, node: any) => {
++          if (node?.tag) tags[node.tag] = true
++        })
++        tagNames = Object.keys(tags)
++      } else tagNames = []
++
++      for (let i = 0; i < customEntries.length; ++i) {
++        const [handle, prefix] = customEntries[i]
++        if (!doc || tagNames.some(tn => tn.startsWith(prefix)))
++          lines.push(`%TAG ${handle} ${prefix}`)
++      }
+     }
+     return lines.join('\n')
+   }
+diff --git a/src/nodes/YAMLMap.ts b/src/nodes/YAMLMap.ts
+index c9b921a..c349daf 100644
+--- a/src/nodes/YAMLMap.ts
++++ b/src/nodes/YAMLMap.ts
+@@ -25,9 +25,16 @@ export class YAMLMap<
+ > implements CollectionBase {
+   static readonly tagName = 'tag:yaml.org,2002:map'
+ 
+-  declare schema: Schema
++  #schema: Schema
+ 
+-  values: Map<unknown, Pair<K, V>> = new Map()
++  get schema(): Schema {
++    return this.#schema
++  }
++  set schema(value: Schema) {
++    this.#schema = value
++  }
++
++  values: Map<unknown, Pair<K, V>>
+ 
+   /** An optional anchor on this map. Used by alias nodes. */
+   declare anchor?: string
+@@ -62,20 +69,31 @@ export class YAMLMap<
+    * by other node classes that inherit from YAMLMap
+    */
+   static create(nc: NodeCreator, obj: unknown): YAMLMap<any, any> {
+-    const { replacer } = nc
+-    const map = new this(nc.schema)
++    const { replacer, schema, keepUndefined } = nc
++    const map = new this(schema)
+     if (obj && typeof obj === 'object') {
+-      const iter = obj instanceof Map ? obj : Object.entries(obj)
+-      for (let [key, value] of iter) {
+-        if (replacer) {
+-          if (typeof replacer === 'function')
+-            value = replacer.call(obj, key, value)
+-          else if (Array.isArray(replacer) && !replacer.includes(key)) continue
++      const values = map.values
++      const isFnReplacer = typeof replacer === 'function'
++      const isArrReplacer = !isFnReplacer && Array.isArray(replacer)
++      if (obj instanceof Map) {
++        for (let [key, value] of obj) {
++          if (isFnReplacer) value = replacer.call(obj, key, value)
++          else if (isArrReplacer && !replacer.includes(key)) continue
++          if (value !== undefined || keepUndefined) {
++            values.set(schema.mapKey(key), nc.createPair(key, value))
++          }
+         }
+-        if (value !== undefined || nc.keepUndefined) {
+-          const mk = nc.schema.mapKey(key)
+-          const pair = nc.createPair(key, value)
+-          map.values.set(mk, pair)
++      } else {
++        const rec = obj as Record<string, unknown>
++        const keys = Object.keys(rec)
++        for (let i = 0; i < keys.length; ++i) {
++          const key = keys[i]
++          if (isArrReplacer && !replacer.includes(key)) continue
++          let value = rec[key]
++          if (isFnReplacer) value = replacer.call(obj, key, value)
++          if (value !== undefined || keepUndefined) {
++            values.set(schema.mapKey(key), nc.createPair(key, value))
++          }
+         }
+       }
+     }
+@@ -83,15 +101,17 @@ export class YAMLMap<
+   }
+ 
+   constructor(schema: Schema, elements?: Array<Pair<K, V>>) {
+-    Object.defineProperty(this, 'schema', {
+-      value: schema,
+-      configurable: true,
+-      enumerable: false,
+-      writable: true
+-    })
+-    this.values = new Map(
+-      elements?.map(pair => [this.schema.mapKey(pair), pair])
+-    )
++    this.#schema = schema
++    if (elements && elements.length > 0) {
++      const m = new Map<unknown, Pair<K, V>>()
++      for (let i = 0; i < elements.length; ++i) {
++        const pair = elements[i]
++        m.set(schema.mapKey(pair), pair)
++      }
++      this.values = m
++    } else {
++      this.values = new Map()
++    }
+   }
+ 
+   get size(): number {
+@@ -141,7 +161,8 @@ export class YAMLMap<
+ 
+   /** Check if the mapping includes a value with the key `key`.  */
+   has(key: KeyArg<K, V>): boolean {
+-    let mk = this.schema.mapKey(key)
++    if (this.values.size === 0) return false
++    let mk = this.#schema.mapKey(key)
+     if (this.values.has(mk)) return true
+     mk = key instanceof Pair ? key.key : isNode(key) ? key : null
+     if (mk) {
+@@ -248,9 +269,11 @@ export class YAMLMap<
+     } = ctx
+ 
+     let chompKeep = false // flag for the preceding node's status
++    const onChomp = () => {
++      chompKeep = true
++    }
+     const lines: string[] = []
+     for (const pair of pairs) {
+-      let comment: string | null = null
+       if (!chompKeep && pair.key.spaceBefore) lines.push('')
+ 
+       let cb = pair.key.commentBefore
+@@ -261,15 +284,7 @@ export class YAMLMap<
+       }
+ 
+       chompKeep = false
+-      let str = stringifyPair(
+-        pair,
+-        ctx,
+-        () => (comment = null),
+-        () => (chompKeep = true)
+-      )
+-      if (comment) str += lineComment(str, indent, commentString(comment))
+-      if (chompKeep && comment) chompKeep = false
+-      lines.push(str)
++      lines.push(stringifyPair(pair, ctx, undefined, onChomp))
+     }
+ 
+     let str: string
+diff --git a/src/nodes/YAMLSeq.ts b/src/nodes/YAMLSeq.ts
+index 7aad325..56efa40 100644
+--- a/src/nodes/YAMLSeq.ts
++++ b/src/nodes/YAMLSeq.ts
+@@ -25,7 +25,14 @@ export class YAMLSeq<
+     return 'tag:yaml.org,2002:seq'
+   }
+ 
+-  declare schema: Schema
++  #schema: Schema
++
++  get schema(): Schema {
++    return this.#schema
++  }
++  set schema(value: Schema) {
++    this.#schema = value
++  }
+ 
+   /** An optional anchor on this collection. Used by alias nodes. */
+   declare anchor?: string
+@@ -77,14 +84,10 @@ export class YAMLSeq<
+     return seq
+   }
+ 
+-  constructor(schema: Schema, elements: Array<T | NodeOf<T>> = []) {
+-    super(...nodeValues(schema, elements))
+-    Object.defineProperty(this, 'schema', {
+-      value: schema,
+-      configurable: true,
+-      enumerable: false,
+-      writable: true
+-    })
++  constructor(schema: Schema, elements?: Array<T | NodeOf<T>>) {
++    if (elements && elements.length > 0) super(...nodeValues(schema, elements))
++    else super()
++    this.#schema = schema
+   }
+ 
+   get size(): number {
+diff --git a/src/nodes/YAMLSet.ts b/src/nodes/YAMLSet.ts
+index d282936..65c1064 100644
+--- a/src/nodes/YAMLSet.ts
++++ b/src/nodes/YAMLSet.ts
+@@ -16,7 +16,14 @@ export class YAMLSet<
+ > implements CollectionBase {
+   static readonly tagName = 'tag:yaml.org,2002:set'
+ 
+-  declare schema: Schema
++  #schema: Schema
++
++  get schema(): Schema {
++    return this.#schema
++  }
++  set schema(value: Schema) {
++    this.#schema = value
++  }
+ 
+   /** A fully qualified tag */
+   tag = 'tag:yaml.org,2002:set'
+@@ -49,12 +56,7 @@ export class YAMLSet<
+   declare srcToken?: BlockMap | FlowCollection
+ 
+   constructor(schema: Schema) {
+-    Object.defineProperty(this, 'schema', {
+-      value: schema,
+-      configurable: true,
+-      enumerable: false,
+-      writable: true
+-    })
++    this.#schema = schema
+   }
+ 
+   get size(): number {
+diff --git a/src/nodes/addPairToJSMap.ts b/src/nodes/addPairToJSMap.ts
+index 45a7db0..f5bceb8 100644
+--- a/src/nodes/addPairToJSMap.ts
++++ b/src/nodes/addPairToJSMap.ts
+@@ -10,32 +10,36 @@ export function addPairToJSMap(
+   doc: Document<DocValue>,
+   ctx: ToJSContext,
+   map: MapLike,
+-  { key, value }: Pair
++  pair: Pair
+ ): void {
+-  if ('addToJSMap' in key && typeof key.addToJSMap === 'function') {
+-    key.addToJSMap(doc, ctx, map, value)
++  const key = pair.key
++  const value = pair.value
++  const addFn = (key as { addToJSMap?: unknown }).addToJSMap
++  if (typeof addFn === 'function') {
++    addFn.call(key, doc, ctx, map, value)
++    return
++  }
++  const jsKey = key.toJS(doc, ctx)
++  const jsValue = value ? value.toJS(doc, ctx) : value
++  if (map instanceof Map) {
++    map.set(jsKey, jsValue)
++    if (ctx.reviverSources) ctx.setSource(map, jsKey, value)
+   } else {
+-    const jsKey = key.toJS(doc, ctx)
+-    const jsValue = value ? value.toJS(doc, ctx) : value
+-    if (map instanceof Map) {
+-      map.set(jsKey, jsValue)
+-      ctx.setSource(map, jsKey, value)
+-    } else {
+-      const stringKey = stringifyKey(doc, ctx, key, jsKey)
+-      if (
+-        (map.constructor !== Object && stringKey in map) ||
+-        stringKey === '__proto__' ||
+-        stringKey === 'constructor'
+-      )
+-        Object.defineProperty(map, stringKey, {
+-          value: jsValue,
+-          writable: true,
+-          enumerable: true,
+-          configurable: true
+-        })
+-      else map[stringKey] = jsValue
+-      ctx.setSource(map, stringKey, value)
+-    }
++    const stringKey =
++      typeof jsKey === 'string' ? jsKey : stringifyKey(doc, ctx, key, jsKey)
++    if (
++      stringKey === '__proto__' ||
++      stringKey === 'constructor' ||
++      (map.constructor !== Object && stringKey in map)
++    )
++      Object.defineProperty(map, stringKey, {
++        value: jsValue,
++        writable: true,
++        enumerable: true,
++        configurable: true
++      })
++    else map[stringKey] = jsValue
++    if (ctx.reviverSources) ctx.setSource(map, stringKey, value)
+   }
+ }
+ 
+diff --git a/src/parse/cst.ts b/src/parse/cst.ts
+index 1980302..0401df1 100644
+--- a/src/parse/cst.ts
++++ b/src/parse/cst.ts
+@@ -189,60 +189,86 @@ export function prettyToken(token: string): string {
+ 
+ /** Identify the type of a lexer token. May return `null` for unknown tokens. */
+ export function tokenType(source: string): TokenType | null {
+-  switch (source) {
+-    case BOM:
+-      return 'byte-order-mark'
+-    case DOCUMENT:
+-      return 'doc-mode'
+-    case FLOW_END:
+-      return 'flow-error-end'
+-    case SCALAR:
+-      return 'scalar'
+-    case '---':
+-      return 'doc-start'
+-    case '...':
+-      return 'doc-end'
+-    case '':
+-    case '\n':
+-    case '\r\n':
+-      return 'newline'
+-    case '-':
+-      return 'seq-item-ind'
+-    case '?':
+-      return 'explicit-key-ind'
+-    case ':':
+-      return 'map-value-ind'
+-    case '{':
+-      return 'flow-map-start'
+-    case '}':
+-      return 'flow-map-end'
+-    case '[':
+-      return 'flow-seq-start'
+-    case ']':
+-      return 'flow-seq-end'
+-    case ',':
+-      return 'comma'
++  const len = source.length
++  if (len === 0) return 'newline'
++  const c0 = source.charCodeAt(0)
++  if (len === 1) {
++    switch (c0) {
++      case 32: // ' '
++      case 9: // '\t'
++        return 'space'
++      case 10: // '\n'
++        return 'newline'
++      case 58: // ':'
++        return 'map-value-ind'
++      case 31: // SCALAR (\x1f)
++        return 'scalar'
++      case 45: // '-'
++        return 'seq-item-ind'
++      case 44: // ','
++        return 'comma'
++      case 91: // '['
++        return 'flow-seq-start'
++      case 93: // ']'
++        return 'flow-seq-end'
++      case 123: // '{'
++        return 'flow-map-start'
++      case 125: // '}'
++        return 'flow-map-end'
++      case 63: // '?'
++        return 'explicit-key-ind'
++      case 2: // DOCUMENT (\x02)
++        return 'doc-mode'
++      case 24: // FLOW_END (\x18)
++        return 'flow-error-end'
++      case 0xfeff: // BOM
++        return 'byte-order-mark'
++      case 35: // '#'
++        return 'comment'
++      case 37: // '%'
++        return 'directive-line'
++      case 42: // '*'
++        return 'alias'
++      case 38: // '&'
++        return 'anchor'
++      case 33: // '!'
++        return 'tag'
++      case 39: // "'"
++        return 'single-quoted-scalar'
++      case 34: // '"'
++        return 'double-quoted-scalar'
++      case 124: // '|'
++      case 62: // '>'
++        return 'block-scalar-header'
++    }
++    return null
+   }
+-  switch (source[0]) {
+-    case ' ':
+-    case '\t':
++  switch (c0) {
++    case 32: // ' '
++    case 9: // '\t'
+       return 'space'
+-    case '#':
++    case 34: // '"'
++      return 'double-quoted-scalar'
++    case 39: // "'"
++      return 'single-quoted-scalar'
++    case 13: // '\r'
++      return len === 2 && source.charCodeAt(1) === 10 ? 'newline' : null
++    case 45: // '-'
++      return source === '---' ? 'doc-start' : null
++    case 46: // '.'
++      return source === '...' ? 'doc-end' : null
++    case 35: // '#'
+       return 'comment'
+-    case '%':
++    case 37: // '%'
+       return 'directive-line'
+-    case '*':
++    case 42: // '*'
+       return 'alias'
+-    case '&':
++    case 38: // '&'
+       return 'anchor'
+-    case '!':
++    case 33: // '!'
+       return 'tag'
+-    case "'":
+-      return 'single-quoted-scalar'
+-    case '"':
+-      return 'double-quoted-scalar'
+-    case '|':
+-    case '>':
++    case 124: // '|'
++    case 62: // '>'
+       return 'block-scalar-header'
+   }
+   return null
+diff --git a/src/parse/lexer.ts b/src/parse/lexer.ts
+index 563f775..797473e 100644
+--- a/src/parse/lexer.ts
++++ b/src/parse/lexer.ts
+@@ -19,21 +19,18 @@ const CHAR_CR = 13
+ const CHAR_SPACE = 32
+ const CHAR_HASH = 35
+ const CHAR_COLON = 58
++const SPACE_STRINGS = Array.from({ length: 25 }, (_, i) => ' '.repeat(i))
+ 
+-function isEmptyChar(ch: number) {
++function isFlowIndicatorChar(cc: number): boolean {
++  return cc === 44 || cc === 91 || cc === 93 || cc === 123 || cc === 125 // , [ ] { }
++}
++function isNotAnchorCharCode(cc: number): boolean {
+   return (
+-    Number.isNaN(ch) ||
+-    ch === CHAR_SPACE ||
+-    ch === CHAR_LF ||
+-    ch === CHAR_CR ||
+-    ch === CHAR_TAB
++    cc === 32 || cc === 44 || cc === 91 || cc === 93 ||
++    cc === 123 || cc === 125 || cc === 10 || cc === 13 || cc === 9
+   )
+ }
+ 
+-const flowIndicatorCharCodes = new Set([44, 91, 93, 123, 125]) // , [ ] { }
+-const invalidAnchorChars = new Set(' ,[]{}\n\r\t')
+-const isNotAnchorChar = (ch: string) => !ch || invalidAnchorChars.has(ch)
+-
+ const blockScalarHeader = /([|>][^\s#]*)([ \t]*)((?:.|\r(?!\n))*)$/my
+ const directiveLine = /(%(?:[^ \t\n\r]|[ \t](?![\n\r#]))*)([ \t]*)(#.*)?$/my
+ const docMarker = /[-.]{3}(?=[ \n\r\t]|$)(?:([ \t]+)(#.*)?)?/y
+@@ -56,25 +53,35 @@ const indicator =
+  * - `\x1f` (Unit Separator): Next token is a scalar value
+  * - `\u{FEFF}` (Byte order mark): Emitted separately outside documents
+  */
++export interface LexSink {
++  next(token: string): void
++}
++
+ export function lex(source: string): string[] {
+   if (typeof source !== 'string') throw TypeError('source is not a string')
+-  const lexer = new Lexer(source)
++  const tokens: string[] = []
++  const lexer = new Lexer(source, tokens, null)
+   const end = source.length
+-  let state: 'stream' | 'document' | 'flow' = 'stream'
++  let state = 0 // 0=stream, 1=document, 2=flow
+   while (lexer.pos < end) {
+-    switch (state) {
+-      case 'stream':
+-        state = lexer.stream()
+-        break
+-      case 'document':
+-        state = lexer.document()
+-        break
+-      case 'flow':
+-        state = lexer.flow()
+-        break
+-    }
++    if (state === 1) state = lexer.document()
++    else if (state === 2) state = lexer.flow()
++    else state = lexer.stream()
++  }
++  return tokens
++}
++
++/** @internal Stream lexemes directly into a parser sink without allocating an intermediate array */
++export function lexInto(source: string, sink: LexSink): void {
++  if (typeof source !== 'string') throw TypeError('source is not a string')
++  const lexer = new Lexer(source, null, sink)
++  const end = source.length
++  let state = 0
++  while (lexer.pos < end) {
++    if (state === 1) state = lexer.document()
++    else if (state === 2) state = lexer.flow()
++    else state = lexer.stream()
+   }
+-  return lexer.tokens
+ }
+ 
+ class Lexer {
+@@ -102,10 +109,18 @@ class Lexer {
+   /** A pointer to `source`; the current position of the lexer. */
+   pos = 0
+ 
+-  tokens: string[] = []
++  private tokens: string[] | null
++  private sink: LexSink | null
+ 
+-  constructor(source: string) {
++  constructor(source: string, tokens: string[] | null, sink: LexSink | null) {
+     this.source = source
++    this.tokens = tokens
++    this.sink = sink
++  }
++
++  private emit(token: string): void {
++    if (this.sink !== null) this.sink.next(token)
++    else this.tokens!.push(token)
+   }
+ 
+   private charAt(n: number): string | undefined {
+@@ -114,30 +129,33 @@ class Lexer {
+   }
+ 
+   private continueScalar(offset: number): number {
++    const src = this.source
++    const len = src.length
+     if (this.indentNext > 0) {
+-      const len = this.source.length
+-      let indent = 0
+-      while (
+-        offset + indent < len &&
+-        this.source.charCodeAt(offset + indent) === CHAR_SPACE
+-      )
+-        ++indent
+-      const cc =
+-        offset + indent < len ? this.source.charCodeAt(offset + indent) : NaN
+-      if (cc === CHAR_CR) {
+-        const next = this.source.charCodeAt(indent + offset + 1)
+-        if (next === CHAR_LF) return offset + indent + 1
++      let idx = offset
++      while (idx < len && src.charCodeAt(idx) === CHAR_SPACE) ++idx
++      const indent = idx - offset
++      if (idx >= len) return indent >= this.indentNext ? idx : -1
++      const cc = src.charCodeAt(idx)
++      if (cc === CHAR_CR && idx + 1 < len && src.charCodeAt(idx + 1) === CHAR_LF) {
++        return idx + 1
++      }
++      return cc === CHAR_LF || indent >= this.indentNext ? idx : -1
++    }
++    if (offset < len) {
++      const c0 = src.charCodeAt(offset)
++      if (c0 === 45 || c0 === 46) { // '-' or '.'
++        docMarker.lastIndex = offset
++        if (docMarker.test(src)) return -1
+       }
+-      return cc === CHAR_LF || indent >= this.indentNext ? offset + indent : -1
+     }
+-    docMarker.lastIndex = offset
+-    return docMarker.test(this.source) ? -1 : offset
++    return offset
+   }
+ 
+-  stream(): 'stream' | 'document' {
++  stream(): number {
+     if (this.charAt(0) === BOM) {
+       this.count(1)
+-      return 'stream'
++      return 0
+     }
+ 
+     // Directives
+@@ -145,12 +163,12 @@ class Lexer {
+     let m = directiveLine.exec(this.source)
+     if (m) {
+       const [line, directive, spaces, comment] = m
+-      this.tokens.push(directive)
+-      if (spaces) this.tokens.push(spaces)
+-      if (comment) this.tokens.push(comment)
++      this.emit(directive)
++      if (spaces) this.emit(spaces)
++      if (comment) this.emit(comment)
+       this.pos += line.length
+       this.newline()
+-      return 'stream'
++      return 0
+     }
+ 
+     // Comments and empty lines
+@@ -158,68 +176,81 @@ class Lexer {
+     m = emptyLineOrComment.exec(this.source)
+     if (m) {
+       const [line, spaces, comment] = m
+-      if (spaces) this.tokens.push(spaces)
+-      if (comment) this.tokens.push(comment)
++      if (spaces) this.emit(spaces)
++      if (comment) this.emit(comment)
+       this.pos += line.length
+       this.newline()
+-      return 'stream'
++      return 0
+     }
+ 
+-    this.tokens.push(DOCUMENT)
++    this.emit(DOCUMENT)
+     return this.lineStart()
+   }
+ 
+-  private lineStart(): 'stream' | 'document' {
+-    docMarker.lastIndex = this.pos
+-    const dmm = docMarker.exec(this.source)
+-    if (dmm) {
+-      const [line, spaces, comment] = dmm
+-      this.count(3)
+-      if (spaces) {
+-        this.tokens.push(spaces)
+-        this.pos += spaces.length
+-      }
+-      if (comment) {
+-        this.tokens.push(comment)
+-        this.pos += comment.length
++  private lineStart(): number {
++    const src = this.source
++    const len = src.length
++    if (this.pos < len) {
++      const c0 = src.charCodeAt(this.pos)
++      if (c0 === 45 || c0 === 46) { // '-' or '.'
++        docMarker.lastIndex = this.pos
++        const dmm = docMarker.exec(src)
++        if (dmm) {
++          const [line, spaces, comment] = dmm
++          this.count(3)
++          if (spaces) {
++            this.emit(spaces)
++            this.pos += spaces.length
++          }
++          if (comment) {
++            this.emit(comment)
++            this.pos += comment.length
++          }
++          this.newline()
++          this.indentValue = 0
++          this.indentNext = 0
++          return line.charCodeAt(0) === 45 ? this.lineStart() : 0
++        }
+       }
+-      this.newline()
+-      this.indentValue = 0
+-      this.indentNext = 0
+-      return line.startsWith('-') ? this.lineStart() : 'stream'
+     }
+ 
+     this.indentValue = this.spaces(false)
+-    if (this.indentNext > this.indentValue && !isEmpty(this.charAt(1)))
+-      this.indentNext = this.indentValue
+-    while (true) {
+-      const ch = this.source[this.pos]
+-      if (ch !== '-' && ch !== '?' && ch !== ':') break
+-      const next = this.source[this.pos + 1]
+-      if (
+-        next !== undefined &&
+-        next !== ' ' &&
+-        next !== '\n' &&
+-        next !== '\r' &&
+-        next !== '\t'
+-      )
+-        break
+-      this.tokens.push(ch)
++    if (this.indentNext > this.indentValue) {
++      const p1 = this.pos + 1
++      if (p1 < len) {
++        const c1 = src.charCodeAt(p1)
++        if (c1 !== CHAR_SPACE && c1 !== CHAR_LF && c1 !== CHAR_CR && c1 !== CHAR_TAB)
++          this.indentNext = this.indentValue
++      }
++    }
++    while (this.pos < len) {
++      const cc = src.charCodeAt(this.pos)
++      if (cc !== 45 && cc !== 63 && cc !== 58) break // '-', '?', ':'
++      const p1 = this.pos + 1
++      if (p1 < len) {
++        const nc = src.charCodeAt(p1)
++        if (nc !== CHAR_SPACE && nc !== CHAR_LF && nc !== CHAR_CR && nc !== CHAR_TAB)
++          break
++      }
++      this.emit(cc === 45 ? '-' : cc === 63 ? '?' : ':')
+       const start = this.pos
+-      this.pos += 1
+-      let sc = this.source.charCodeAt(this.pos)
+-      while (sc === CHAR_SPACE || sc === CHAR_TAB)
+-        sc = this.source.charCodeAt(++this.pos)
+-      if (this.pos > start + 1) {
+-        this.tokens.push(this.source.slice(start + 1, this.pos))
++      let p = start + 1
++      while (p < len) {
++        const sc = src.charCodeAt(p)
++        if (sc !== CHAR_SPACE && sc !== CHAR_TAB) break
++        ++p
++      }
++      this.pos = p
++      if (p > start + 1) {
++        this.emit(src.slice(start + 1, p))
+       }
+       this.indentNext = this.indentValue + 1
+-      this.indentValue += this.pos - start
++      this.indentValue += p - start
+     }
+-    return 'document'
++    return 1
+   }
+ 
+-  document(): 'stream' | 'document' | 'flow' {
++  document(): number {
+     this.spaces(true)
+     this.indicators()
+     const ch = this.charAt(0)
+@@ -236,19 +267,19 @@ class Lexer {
+         this.count(1)
+         this.flowKey = false
+         this.flowLevel = 1
+-        return 'flow'
++        return 2
+       case '}':
+       case ']':
+         // this is an error
+         this.count(1)
+-        return 'document'
++        return 1
+       case '*':
+-        this.until(isNotAnchorChar)
+-        return 'document'
++        this.untilAnchorEnd()
++        return 1
+       case '"':
+       case "'":
+         this.quotedScalar(ch)
+-        return 'document'
++        return 1
+       case '|':
+       case '>':
+         this.blockScalar()
+@@ -261,11 +292,11 @@ class Lexer {
+       // fallthrough
+       default:
+         this.plainScalar()
+-        return 'document'
++        return 1
+     }
+   }
+ 
+-  flow(): 'stream' | 'document' | 'flow' {
++  flow(): number {
+     let nl: number, sp: number
+     let indent = -1
+     do {
+@@ -294,17 +325,20 @@ class Lexer {
+     ) {
+       // this is an error
+       this.flowLevel = 0
+-      this.tokens.push(FLOW_END)
++      this.emit(FLOW_END)
+       return this.lineStart()
+     }
+-    if (indent === 0) {
++    if (indent === 0 && this.pos < this.source.length) {
++      const c0 = this.source.charCodeAt(this.pos)
++      if (c0 === 45 || c0 === 46) {
+       docMarker.lastIndex = this.pos
+       if (docMarker.test(this.source)) {
+         // this is an error
+         this.flowLevel = 0
+-        this.tokens.push(FLOW_END)
++        this.emit(FLOW_END)
+         return this.lineStart()
+       }
++      }
+     }
+     while (ch === ',') {
+       this.count(1)
+@@ -331,9 +365,9 @@ class Lexer {
+         this.count(1)
+         this.flowKey = true
+         this.flowLevel -= 1
+-        return this.flowLevel ? 'flow' : 'document'
++        return this.flowLevel ? 2 : 1
+       case '*':
+-        this.until(isNotAnchorChar)
++        this.untilAnchorEnd()
+         break
+       case '"':
+       case "'":
+@@ -363,26 +397,64 @@ class Lexer {
+         this.flowKey = false
+         this.plainScalar()
+     }
+-    return 'flow'
++    return 2
+   }
+ 
+   private indicators(): boolean {
++    const src = this.source
++    const len = src.length
+     let hasIndicators = false
+-    indicator.lastIndex = this.pos
+-    let m
+-    while ((m = indicator.exec(this.source))) {
+-      hasIndicators ||= true
++    while (this.pos < len) {
++      const cc = src.charCodeAt(this.pos)
++      // Only '&' (38), '!' (33), '-' (45), '?' (63), ':' (58) can match indicator
++      if (cc !== 38 && cc !== 33 && cc !== 45 && cc !== 63 && cc !== 58) break
++      if (cc === 45 || cc === 63 || cc === 58) {
++        const p1 = this.pos + 1
++        let ok = p1 >= len
++        let inFlowOnly = false
++        if (!ok) {
++          const nc = src.charCodeAt(p1)
++          if (nc === CHAR_SPACE || nc === CHAR_LF || nc === CHAR_CR || nc === CHAR_TAB) {
++            ok = true
++          } else if (this.flowLevel > 0 && isFlowIndicatorChar(nc)) {
++            ok = true
++            inFlowOnly = true
++          }
++        }
++        if (!ok) break
++        hasIndicators = true
++        this.emit(cc === 45 ? '-' : cc === 63 ? '?' : ':')
++        if (this.flowLevel > 0) {
++          this.flowKey = false
++        } else if (!inFlowOnly) {
++          this.indentNext = this.indentValue + 1
++        }
++        let p = this.pos + 1
++        const spStart = p
++        while (p < len) {
++          const sc = src.charCodeAt(p)
++          if (sc !== CHAR_SPACE && sc !== CHAR_TAB) break
++          ++p
++        }
++        if (p > spStart) this.emit(src.slice(spStart, p))
++        this.pos = p
++        continue
++      }
++      indicator.lastIndex = this.pos
++      const m = indicator.exec(src)
++      if (!m) break
++      hasIndicators = true
+       const [fm, tagOrAnchor, bsEmpty, bsInFlow, spaces] = m
+       if (tagOrAnchor) {
+-        this.tokens.push(tagOrAnchor)
++        this.emit(tagOrAnchor)
+       } else if (this.flowLevel > 0) {
+-        this.tokens.push(bsEmpty ?? bsInFlow)
+-        this.flowKey &&= false
++        this.emit(bsEmpty ?? bsInFlow)
++        this.flowKey = false
+       } else if (bsEmpty) {
+-        this.tokens.push(bsEmpty)
++        this.emit(bsEmpty)
+         this.indentNext = this.indentValue + 1
+       } else break
+-      if (spaces) this.tokens.push(spaces)
++      if (spaces) this.emit(spaces)
+       this.pos += fm.length
+     }
+     return hasIndicators
+@@ -402,18 +474,19 @@ class Lexer {
+         end = this.source.indexOf('"', end + 1)
+       }
+     }
+-    // Only looking for newlines within the quotes
+-    const qb = this.source.substring(0, end)
+-    let nl = qb.indexOf('\n', this.pos)
+-    if (nl !== -1) {
+-      while (nl !== -1) {
++    // Only looking for newlines within the quotes (no substring allocation!)
++    const src = this.source
++    const limit = end === -1 ? src.length : end
++    let nl = src.indexOf('\n', this.pos)
++    if (nl !== -1 && nl < limit) {
++      while (nl !== -1 && nl < limit) {
+         const cs = this.continueScalar(nl + 1)
+         if (cs === -1) break
+-        nl = qb.indexOf('\n', cs)
++        nl = src.indexOf('\n', cs)
+       }
+-      if (nl !== -1) {
++      if (nl !== -1 && nl < limit) {
+         // this is an error caused by an unexpected unindent
+-        end = nl - (qb[nl - 1] === '\r' ? 2 : 1)
++        end = nl - (nl > 0 && src.charCodeAt(nl - 1) === CHAR_CR ? 2 : 1)
+       }
+     }
+     if (end === -1) end = this.source.length
+@@ -429,9 +502,9 @@ class Lexer {
+       if (ch === '+') bsKeep = true
+       else if (ch > '0' && ch <= '9') bsIndent = Number(ch) - 1
+     }
+-    this.tokens.push(header)
+-    if (spaces) this.tokens.push(spaces)
+-    if (comment) this.tokens.push(comment)
++    this.emit(header)
++    if (spaces) this.emit(spaces)
++    if (comment) this.emit(comment)
+     this.pos += line.length
+     this.newline()
+ 
+@@ -493,52 +566,65 @@ class Lexer {
+         else break
+       } while (true)
+     }
+-    this.tokens.push(SCALAR)
++    this.emit(SCALAR)
+     this.toIndex(nl + 1, true)
+   }
+ 
+   private plainScalar(): void {
++    const src = this.source
++    const len = src.length
+     const inFlow = this.flowLevel > 0
+     let end = this.pos - 1
+     let i = this.pos - 1
+-    let cc: number
+-    const len = this.source.length
+     while (++i < len) {
+-      cc = this.source.charCodeAt(i)
++      let cc = src.charCodeAt(i)
+       if (cc === CHAR_COLON) {
+-        const next = i + 1 < len ? this.source.charCodeAt(i + 1) : NaN
+-        if (isEmptyChar(next) || (inFlow && flowIndicatorCharCodes.has(next)))
++        const next = i + 1 < len ? src.charCodeAt(i + 1) : -1
++        if (
++          next === -1 ||
++          next === CHAR_SPACE ||
++          next === CHAR_LF ||
++          next === CHAR_CR ||
++          next === CHAR_TAB ||
++          (inFlow && isFlowIndicatorChar(next))
++        )
+           break
+         end = i
+-      } else if (isEmptyChar(cc)) {
+-        let next = i + 1 < len ? this.source.charCodeAt(i + 1) : NaN
++      } else if (
++        cc === CHAR_SPACE ||
++        cc === CHAR_LF ||
++        cc === CHAR_CR ||
++        cc === CHAR_TAB
++      ) {
++        let next = i + 1 < len ? src.charCodeAt(i + 1) : -1
+         if (cc === CHAR_CR) {
+           if (next === CHAR_LF) {
+             i += 1
+             cc = CHAR_LF
+-            next = i + 1 < len ? this.source.charCodeAt(i + 1) : NaN
++            next = i + 1 < len ? src.charCodeAt(i + 1) : -1
+           } else end = i
+         }
+-        if (next === CHAR_HASH || (inFlow && flowIndicatorCharCodes.has(next)))
++        if (next === CHAR_HASH || (inFlow && isFlowIndicatorChar(next)))
+           break
+         if (cc === CHAR_LF) {
+           const cs = this.continueScalar(i + 1)
+           if (cs === -1) break
+-          i = Math.max(i, cs - 2) // to advance, but still account for ' #'
++          const jump = cs - 2
++          if (jump > i) i = jump // to advance, but still account for ' #'
+         }
+       } else {
+-        if (inFlow && flowIndicatorCharCodes.has(cc)) break
++        if (inFlow && isFlowIndicatorChar(cc)) break
+         end = i
+       }
+     }
+-    this.tokens.push(SCALAR)
++    this.emit(SCALAR)
+     this.toIndex(end + 1, true)
+   }
+ 
+   private count(n: number): number {
+     if (n > 0) {
+-      const s = this.source.substr(this.pos, n)
+-      this.tokens.push(s)
++      const s = this.source.slice(this.pos, this.pos + n)
++      this.emit(s)
+       this.pos += n
+       return n
+     }
+@@ -546,52 +632,71 @@ class Lexer {
+   }
+ 
+   private toIndex(i: number, allowEmpty: boolean): number {
+-    const s = this.source.slice(this.pos, i)
+-    if (s) {
+-      this.tokens.push(s)
+-      this.pos += s.length
+-    } else if (allowEmpty) {
+-      this.tokens.push('')
++    if (i > this.pos) {
++      const s = this.source.slice(this.pos, i)
++      this.emit(s)
++      this.pos = i
++      return s.length
+     }
+-    return s.length
++    if (allowEmpty) this.emit('')
++    return 0
+   }
+ 
+   private toLineEnd(): number {
++    const src = this.source
++    const len = src.length
+     let i = this.pos
+-    let ch = this.source.charCodeAt(i)
+-    while (ch && ch !== CHAR_LF) ch = this.source.charCodeAt(++i)
+-    if (this.source.charCodeAt(i - 1) === CHAR_CR) --i
++    while (i < len && src.charCodeAt(i) !== CHAR_LF) ++i
++    if (i > this.pos && src.charCodeAt(i - 1) === CHAR_CR) --i
+     return this.toIndex(i, false)
+   }
+ 
+   private newline(): number {
+-    const ch = this.source[this.pos]
+-    if (ch === '\n') return this.count(1)
+-    else if (ch === '\r' && this.charAt(1) === '\n') return this.count(2)
+-    else return 0
++    const src = this.source
++    const len = src.length
++    if (this.pos >= len) return 0
++    const cc = src.charCodeAt(this.pos)
++    if (cc === CHAR_LF) {
++      this.emit('\n')
++      this.pos += 1
++      return 1
++    }
++    if (cc === CHAR_CR && this.pos + 1 < len && src.charCodeAt(this.pos + 1) === CHAR_LF) {
++      this.emit('\r\n')
++      this.pos += 2
++      return 2
++    }
++    return 0
+   }
+ 
+   private spaces(allowTabs: boolean): number {
++    const src = this.source
++    const len = src.length
+     let i = this.pos
+-    const len = this.source.length
+     while (i < len) {
+-      const cc = this.source.charCodeAt(i)
++      const cc = src.charCodeAt(i)
+       if (cc !== CHAR_SPACE && !(allowTabs && cc === CHAR_TAB)) break
+       ++i
+     }
+     const n = i - this.pos
+     if (n > 0) {
+-      const s = this.source.substr(this.pos, n)
+-      this.tokens.push(s)
++      if (!allowTabs && n <= 24) {
++        this.emit(SPACE_STRINGS[n])
++      } else if (n === 1 && src.charCodeAt(this.pos) === CHAR_SPACE) {
++        this.emit(' ')
++      } else {
++        this.emit(src.slice(this.pos, i))
++      }
+       this.pos = i
+     }
+     return n
+   }
+ 
+-  private until(test: (ch: string) => boolean): number {
++  private untilAnchorEnd(): number {
++    const src = this.source
++    const len = src.length
+     let i = this.pos
+-    let ch = this.source[i]
+-    while (!test(ch)) ch = this.source[++i]
++    while (i < len && !isNotAnchorCharCode(src.charCodeAt(i))) ++i
+     return this.toIndex(i, false)
+   }
+ }
+diff --git a/src/parse/parser.ts b/src/parse/parser.ts
+index 9fc625c..b8bdc2f 100644
+--- a/src/parse/parser.ts
++++ b/src/parse/parser.ts
+@@ -11,7 +11,7 @@ import type {
+   TokenType
+ } from './cst.ts'
+ import { prettyToken, tokenType } from './cst.ts'
+-import { lex } from './lexer.ts'
++import { lexInto } from './lexer.ts'
+ 
+ type FilledBlockMapItem = Extract<
+   BlockMap['items'][number],
+@@ -23,10 +23,8 @@ function includesToken(list: SourceToken[], type: SourceToken['type']) {
+   return false
+ }
+ 
+-const logToken =
+-  typeof process !== 'undefined' && process.env?.LOG_TOKENS
+-    ? (token: string) => console.log('|', prettyToken(token))
+-    : () => {}
++const LOG_TOKENS =
++  typeof process !== 'undefined' && Boolean(process.env?.LOG_TOKENS)
+ 
+ function findNonEmptyIndex(list: SourceToken[]) {
+   for (let i = 0; i < list.length; ++i) {
+@@ -94,22 +92,27 @@ function getFirstKeyStartProps(prev: SourceToken[]) {
+   return prev.splice(i, prev.length)
+ }
+ 
++function pushAll<T>(dst: T[], src: T[]) {
++  for (let i = 0; i < src.length; ++i) dst.push(src[i])
++}
++
+ function fixFlowSeqItems(fc: FlowCollection) {
+   if (fc.start.type === 'flow-seq-start') {
+-    for (const it of fc.items) {
++    const items = fc.items
++    for (let i = 0; i < items.length; ++i) {
++      const it = items[i]
+       if (
+         it.sep &&
+         !it.value &&
+         !includesToken(it.start, 'explicit-key-ind') &&
+         !includesToken(it.sep, 'map-value-ind')
+       ) {
+-        if (it.key) it.value = it.key
+-        delete it.key
+-        if (isFlowToken(it.value)) {
+-          if (it.value.end) Array.prototype.push.apply(it.value.end, it.sep)
+-          else it.value.end = it.sep
+-        } else Array.prototype.push.apply(it.start, it.sep)
+-        delete it.sep
++        const val = it.key ?? undefined
++        if (isFlowToken(val)) {
++          if (val.end) pushAll(val.end, it.sep)
++          else val.end = it.sep
++        } else pushAll(it.start, it.sep)
++        items[i] = val !== undefined ? { start: it.start, value: val } : { start: it.start }
+       }
+     }
+   }
+@@ -186,7 +189,7 @@ export class Parser {
+    */
+   parse(source: string): Token[] {
+     if (this.onNewLine && this.offset === 0) this.onNewLine(0)
+-    for (const lexeme of lex(source)) this.next(lexeme)
++    lexInto(source, this)
+     return this.end()
+   }
+ 
+@@ -195,7 +198,7 @@ export class Parser {
+    */
+   next(source: string): void {
+     this.source = source
+-    logToken(source)
++    if (LOG_TOKENS) console.log('|', prettyToken(source))
+ 
+     if (this.atScalar) {
+       this.atScalar = false
+@@ -296,7 +299,8 @@ export class Parser {
+   }
+ 
+   private peek(n: number) {
+-    return this.stack[this.stack.length - n]
++    const idx = this.stack.length - n
++    return idx >= 0 ? this.stack[idx] : (undefined as unknown as Token)
+   }
+ 
+   private pop(error?: Token): void {
+@@ -389,7 +393,7 @@ export class Parser {
+         ) {
+           if (top.type === 'document') top.end = last.start
+           else top.items.push({ start: last.start })
+-          token.items.splice(-1, 1)
++          token.items.pop()
+         }
+       }
+     }
+@@ -462,17 +466,23 @@ export class Parser {
+       const start = getFirstKeyStartProps(prev)
+ 
+       let sep: SourceToken[]
++      let keyScalar: FlowScalar = scalar
+       if (scalar.end) {
+         sep = scalar.end
+         sep.push(this.sourceToken)
+-        delete scalar.end
++        keyScalar = {
++          type: scalar.type,
++          offset: scalar.offset,
++          indent: scalar.indent,
++          source: scalar.source
++        }
+       } else sep = [this.sourceToken]
+ 
+       const map: BlockMap = {
+         type: 'block-map',
+         offset: scalar.offset,
+         indent: scalar.indent,
+-        items: [{ start, key: scalar, sep }]
++        items: [{ start, key: keyScalar, sep }]
+       }
+       this.onKeyLine = true
+       this.stack[this.stack.length - 1] = map
+@@ -536,7 +546,7 @@ export class Parser {
+             const prev = map.items[map.items.length - 2]
+             const end = (prev?.value as { end: SourceToken[] })?.end
+             if (Array.isArray(end)) {
+-              Array.prototype.push.apply(end, it.start)
++              pushAll(end, it.start)
+               end.push(this.sourceToken)
+               map.items.pop()
+               return
+@@ -749,7 +759,7 @@ export class Parser {
+             const prev = seq.items[seq.items.length - 2]
+             const end = (prev?.value as { end: SourceToken[] })?.end
+             if (Array.isArray(end)) {
+-              Array.prototype.push.apply(end, it.start)
++              pushAll(end, it.start)
+               end.push(this.sourceToken)
+               seq.items.pop()
+               return
+diff --git a/src/schema/common/string.ts b/src/schema/common/string.ts
+index 9b4b819..527fdd1 100644
+--- a/src/schema/common/string.ts
++++ b/src/schema/common/string.ts
+@@ -7,7 +7,12 @@ export const string: ScalarTag = {
+   tag: 'tag:yaml.org,2002:str',
+   resolve: str => str,
+   stringify(item, ctx, onComment, onChompKeep) {
+-    ctx = { actualString: true, ...ctx }
+-    return stringifyString(item, ctx, onComment, onChompKeep)
++    const prevActualString = ctx.actualString
++    if (prevActualString === undefined) ctx.actualString = true
++    try {
++      return stringifyString(item, ctx, onComment, onChompKeep)
++    } finally {
++      ctx.actualString = prevActualString
++    }
+   }
+ }
+diff --git a/src/stringify/stringify.ts b/src/stringify/stringify.ts
+index 81c109c..51a408e 100644
+--- a/src/stringify/stringify.ts
++++ b/src/stringify/stringify.ts
+@@ -108,27 +108,146 @@ export function createStringifyContext(
+   }
+ }
+ 
++interface FastTagLookup {
++  str: ScalarTag | undefined
++  bool: ScalarTag | undefined
++  nullTag: ScalarTag | undefined
++  map: CollectionTag | undefined
++  seq: CollectionTag | undefined
++}
++const fastTagCache = new WeakMap<Array<ScalarTag | CollectionTag>, FastTagLookup>()
++
++function getFastTags(tags: Array<ScalarTag | CollectionTag>): FastTagLookup {
++  let cached = fastTagCache.get(tags)
++  if (!cached) {
++    let str: ScalarTag | undefined
++    let bool: ScalarTag | undefined
++    let nullTag: ScalarTag | undefined
++    let map: CollectionTag | undefined
++    let seq: CollectionTag | undefined
++    let hasCustomScalar = false
++    for (let i = 0; i < tags.length; ++i) {
++      const t = tags[i]
++      if (t.nodeClass) {
++        if (!map && t.tag === 'tag:yaml.org,2002:map') map = t
++        if (!seq && t.tag === 'tag:yaml.org,2002:seq') seq = t
++      } else if (!t.collection) {
++        const tn = t.tag
++        if (tn === 'tag:yaml.org,2002:str' && !t.format) {
++          if (str) hasCustomScalar = true
++          else str = t
++        } else if (tn === 'tag:yaml.org,2002:bool' && !t.format) {
++          if (bool) hasCustomScalar = true
++          else bool = t
++        } else if (tn === 'tag:yaml.org,2002:null' && !t.format) {
++          if (nullTag) hasCustomScalar = true
++          else nullTag = t
++        } else if (
++          tn !== 'tag:yaml.org,2002:int' &&
++          tn !== 'tag:yaml.org,2002:float' &&
++          tn !== 'tag:yaml.org,2002:binary' &&
++          tn !== 'tag:yaml.org,2002:timestamp' &&
++          tn !== 'tag:yaml.org,2002:merge'
++        ) {
++          hasCustomScalar = true
++        }
++      }
++    }
++    cached = {
++      str: hasCustomScalar ? undefined : str,
++      bool: hasCustomScalar ? undefined : bool,
++      nullTag: hasCustomScalar ? undefined : nullTag,
++      map,
++      seq
++    }
++    fastTagCache.set(tags, cached)
++  }
++  return cached
++}
++
+ function getTagObject(tags: Array<ScalarTag | CollectionTag>, item: Node) {
+-  if (item.tag) {
+-    const match = tags.filter(t => t.tag === item.tag)
+-    if (match.length > 0)
+-      return match.find(t => t.format === (item as Scalar).format) ?? match[0]
++  const itemTag = item.tag
++  if (!itemTag) {
++    if (item instanceof Scalar) {
++      if (!item.format) {
++        const v = item.value
++        const tv = typeof v
++        if (tv === 'string') {
++          const ft = getFastTags(tags).str
++          if (ft) return ft
++        } else if (tv === 'boolean') {
++          const ft = getFastTags(tags).bool
++          if (ft) return ft
++        } else if (v === null) {
++          const ft = getFastTags(tags).nullTag
++          if (ft) return ft
++        }
++      }
++    } else if (item.constructor.name === 'YAMLMap') {
++      const ft = getFastTags(tags).map
++      if (ft?.nodeClass === item.constructor) return ft
++    } else if (item.constructor.name === 'YAMLSeq') {
++      const ft = getFastTags(tags).seq
++      if (ft?.nodeClass === item.constructor) return ft
++    }
++  }
++  const len = tags.length
++  if (itemTag) {
++    const fmt = (item as Scalar).format
++    let first: ScalarTag | CollectionTag | undefined
++    for (let i = 0; i < len; ++i) {
++      const t = tags[i]
++      if (t.tag === itemTag) {
++        if (t.format === fmt) return t
++        first ??= t
++      }
++    }
++    if (first) return first
+   }
+ 
+   let tagObj: ScalarTag | CollectionTag | undefined
+   let obj: unknown
+   if (item instanceof Scalar) {
+     obj = item.value
+-    let match = tags.filter(t => t.identify?.(obj))
+-    if (match.length > 1) {
+-      const testMatch = match.filter(t => t.test)
+-      if (testMatch.length > 0) match = testMatch
++    const fmt = item.format
++    // Zero-allocation single-pass tag resolution preserving exact priority:
++    // if >1 tags match identify(obj) and any have `.test`, prefer those with `.test`;
++    // within the winning group, prefer `t.format === fmt`, else `!t.format`.
++    let matchCount = 0
++    let testCount = 0
++    let anyFmt: ScalarTag | CollectionTag | undefined
++    let anyNoFmt: ScalarTag | CollectionTag | undefined
++    let testFmt: ScalarTag | CollectionTag | undefined
++    let testNoFmt: ScalarTag | CollectionTag | undefined
++    for (let i = 0; i < len; ++i) {
++      const t = tags[i]
++      if (t.identify?.(obj)) {
++        matchCount++
++        if (t.format === fmt) {
++          anyFmt ??= t
++        }
++        if (!t.format && !anyNoFmt) anyNoFmt = t
++        if (t.test) {
++          testCount++
++          if (t.format === fmt && !testFmt) testFmt = t
++          if (!t.format && !testNoFmt) testNoFmt = t
++        }
++      }
++    }
++    if (matchCount > 1 && testCount > 0) {
++      tagObj = testFmt ?? testNoFmt
++    } else if (matchCount > 0) {
++      tagObj = anyFmt ?? anyNoFmt
+     }
+-    tagObj =
+-      match.find(t => t.format === item.format) ?? match.find(t => !t.format)
+   } else {
+     obj = item
+-    tagObj = tags.find(t => t.nodeClass && obj instanceof t.nodeClass)
++    for (let i = 0; i < len; ++i) {
++      const t = tags[i]
++      if (t.nodeClass && obj instanceof t.nodeClass) {
++        tagObj = t
++        break
++      }
++    }
+   }
+ 
+   if (!tagObj) {
+@@ -146,15 +265,17 @@ function stringifyProps(
+   { anchors, doc }: StringifyContext
+ ) {
+   if (!doc.directives) return ''
+-  const props = []
+   const anchor = node.anchor
++  const tag = node.tag ?? (tagObj.default ? null : tagObj.tag)
++  if (!anchor && !tag) return ''
++  let anchorStr = ''
+   if (anchor && anchorIsValid(anchor)) {
+     anchors.add(anchor)
+-    props.push(`&${anchor}`)
++    anchorStr = `&${anchor}`
+   }
+-  const tag = node.tag ?? (tagObj.default ? null : tagObj.tag)
+-  if (tag) props.push(doc.directives.tagString(tag))
+-  return props.join(' ')
++  if (!tag) return anchorStr
++  const tagStr = doc.directives.tagString(tag)
++  return anchorStr ? `${anchorStr} ${tagStr}` : tagStr
+ }
+ 
+ export function stringify(
+diff --git a/src/stringify/stringifyPair.ts b/src/stringify/stringifyPair.ts
+index 2bd243c..0bf0b72 100644
+--- a/src/stringify/stringifyPair.ts
++++ b/src/stringify/stringifyPair.ts
+@@ -32,133 +32,155 @@ export function stringifyPair(
+       key.type === Scalar.BLOCK_FOLDED ||
+       key.type === Scalar.BLOCK_LITERAL)
+ 
+-  ctx = {
+-    ...ctx,
+-    implicitKey: !explicitKey,
+-    indent: indent + indentStep
+-  }
+-  let keyComment = key.comment
+-  let keyCommentDone = false
+-  let chompKeep = false
+-  let str = stringify(
+-    key,
+-    ctx,
+-    () => (keyCommentDone = true),
+-    () => (chompKeep = true)
+-  )
++  const prevImplicitKey = ctx.implicitKey
++  const prevIndent = ctx.indent
++  const prevIndentAtStart = ctx.indentAtStart
++  const prevForceBlockIndent = ctx.forceBlockIndent
++  ctx.implicitKey = !explicitKey
++  ctx.indent = indent + indentStep
+ 
+-  if (!explicitKey && !ctx.inFlow && str.length > 1024) {
+-    if (simpleKeys)
+-      throw new Error(
+-        'With simple keys, single line scalar must not span more than 1024 characters'
+-      )
+-    explicitKey = true
+-  }
++  try {
++    let keyComment = key.comment
++    let keyCommentDone = false
++    let chompKeep = false
++    const onKeyChomp =
++      !ctx.inFlow && value == null && explicitKey
++        ? () => {
++            chompKeep = true
++          }
++        : undefined
++    const onKeyComment = keyComment
++      ? () => {
++          keyCommentDone = true
++        }
++      : undefined
++    let str = stringify(key, ctx, onKeyComment, onKeyChomp)
+ 
+-  if (ctx.inFlow) {
+-    if (value == null) {
+-      if (keyCommentDone && onComment) onComment()
+-      return str === '' ? '?' : explicitKey ? `? ${str}` : `${str}:`
++    if (!explicitKey && !ctx.inFlow && str.length > 1024) {
++      if (simpleKeys)
++        throw new Error(
++          'With simple keys, single line scalar must not span more than 1024 characters'
++        )
++      explicitKey = true
+     }
+-  } else if (value == null && explicitKey) {
+-    str = `? ${str}`
+-    if (keyComment && !keyCommentDone) {
+-      str += lineComment(str, ctx.indent, commentString(keyComment))
+-    } else if (chompKeep && onChompKeep) onChompKeep()
+-    return str
+-  }
+ 
+-  if (keyCommentDone) keyComment = null
+-  if (explicitKey) {
+-    if (keyComment)
+-      str += lineComment(str, ctx.indent, commentString(keyComment))
+-    str = `? ${str}\n${indent}:`
+-  } else {
+-    str = `${str}:`
+-    if (keyComment)
+-      str += lineComment(str, ctx.indent, commentString(keyComment))
+-  }
+-
+-  let vsb, vcb, valueComment
+-  if (value) {
+-    vsb = !!value.spaceBefore
+-    vcb = value.commentBefore
+-    valueComment = value.comment
+-  } else {
+-    vsb = false
+-    vcb = null
+-    valueComment = null
+-  }
+-  ctx.implicitKey = false
+-  if (!explicitKey && !keyComment && value instanceof Scalar)
+-    ctx.indentAtStart = str.length + 1
+-  chompKeep = false
+-  if (
+-    !indentSeq &&
+-    indentStep.length >= 2 &&
+-    !ctx.inFlow &&
+-    !explicitKey &&
+-    value instanceof YAMLSeq &&
+-    !value.flow &&
+-    !value.tag &&
+-    !value.anchor
+-  ) {
+-    // If indentSeq === false, consider '- ' as part of indentation where possible
+-    ctx.indent = ctx.indent.substring(2)
+-  }
++    if (ctx.inFlow) {
++      if (value == null) {
++        if (keyCommentDone && onComment) onComment()
++        return str === '' ? '?' : explicitKey ? `? ${str}` : `${str}:`
++      }
++    } else if (value == null && explicitKey) {
++      str = `? ${str}`
++      if (keyComment && !keyCommentDone) {
++        str += lineComment(str, ctx.indent, commentString(keyComment))
++      } else if (chompKeep && onChompKeep) onChompKeep()
++      return str
++    }
+ 
+-  let valueCommentDone = false
+-  const valueStr = stringify(
+-    value,
+-    ctx,
+-    () => (valueCommentDone = true),
+-    () => (chompKeep = true)
+-  )
+-  let ws = ' '
+-  if (keyComment || vsb || vcb) {
+-    ws = vsb ? '\n' : ''
+-    if (vcb) {
+-      const cs = commentString(vcb)
+-      ws += `\n${indentComment(cs, ctx.indent)}`
++    if (keyCommentDone) keyComment = null
++    if (explicitKey) {
++      if (keyComment)
++        str += lineComment(str, ctx.indent, commentString(keyComment))
++      str = `? ${str}\n${indent}:`
++    } else {
++      str = `${str}:`
++      if (keyComment)
++        str += lineComment(str, ctx.indent, commentString(keyComment))
+     }
+-    if (valueStr === '' && !ctx.inFlow) {
+-      if (ws === '\n' && valueComment) ws = '\n\n'
++
++    let vsb, vcb, valueComment
++    if (value) {
++      vsb = !!value.spaceBefore
++      vcb = value.commentBefore
++      valueComment = value.comment
+     } else {
+-      ws += `\n${ctx.indent}`
++      vsb = false
++      vcb = null
++      valueComment = null
++    }
++    ctx.implicitKey = false
++    if (!explicitKey && !keyComment && value instanceof Scalar)
++      ctx.indentAtStart = str.length + 1
++    chompKeep = false
++    if (
++      !indentSeq &&
++      indentStep.length >= 2 &&
++      !ctx.inFlow &&
++      !explicitKey &&
++      value instanceof YAMLSeq &&
++      !value.flow &&
++      !value.tag &&
++      !value.anchor
++    ) {
++      // If indentSeq === false, consider '- ' as part of indentation where possible
++      ctx.indent = ctx.indent.substring(2)
+     }
+-  } else if (!explicitKey && isCollection(value)) {
+-    const vs0 = valueStr[0]
+-    const nl0 = valueStr.indexOf('\n')
+-    const hasNewline = nl0 !== -1
+-    const flow = ctx.inFlow ?? value.flow ?? value.size === 0
+-    if (hasNewline || !flow) {
+-      let hasPropsLine = false
+-      if (hasNewline && (vs0 === '&' || vs0 === '!')) {
+-        let sp0 = valueStr.indexOf(' ')
+-        if (
+-          vs0 === '&' &&
+-          sp0 !== -1 &&
+-          sp0 < nl0 &&
+-          valueStr[sp0 + 1] === '!'
+-        ) {
+-          sp0 = valueStr.indexOf(' ', sp0 + 1)
++
++    let valueCommentDone = false
++    const onValueComment =
++      valueComment || (ctx.inFlow && onComment)
++        ? () => {
++            valueCommentDone = true
++          }
++        : undefined
++    const onValueChomp =
++      !ctx.inFlow && onChompKeep
++        ? () => {
++            chompKeep = true
++          }
++        : undefined
++    const valueStr = stringify(value, ctx, onValueComment, onValueChomp)
++    let ws = ' '
++    if (keyComment || vsb || vcb) {
++      ws = vsb ? '\n' : ''
++      if (vcb) {
++        const cs = commentString(vcb)
++        ws += `\n${indentComment(cs, ctx.indent)}`
++      }
++      if (valueStr === '' && !ctx.inFlow) {
++        if (ws === '\n' && valueComment) ws = '\n\n'
++      } else {
++        ws += `\n${ctx.indent}`
++      }
++    } else if (!explicitKey && isCollection(value)) {
++      const vs0 = valueStr[0]
++      const nl0 = valueStr.indexOf('\n')
++      const hasNewline = nl0 !== -1
++      const flow = ctx.inFlow ?? value.flow ?? value.size === 0
++      if (hasNewline || !flow) {
++        let hasPropsLine = false
++        if (hasNewline && (vs0 === '&' || vs0 === '!')) {
++          let sp0 = valueStr.indexOf(' ')
++          if (
++            vs0 === '&' &&
++            sp0 !== -1 &&
++            sp0 < nl0 &&
++            valueStr[sp0 + 1] === '!'
++          ) {
++            sp0 = valueStr.indexOf(' ', sp0 + 1)
++          }
++          if (sp0 === -1 || nl0 < sp0) hasPropsLine = true
+         }
+-        if (sp0 === -1 || nl0 < sp0) hasPropsLine = true
++        if (!hasPropsLine) ws = `\n${ctx.indent}`
+       }
+-      if (!hasPropsLine) ws = `\n${ctx.indent}`
++    } else if (valueStr === '' || valueStr[0] === '\n') {
++      ws = ''
+     }
+-  } else if (valueStr === '' || valueStr[0] === '\n') {
+-    ws = ''
+-  }
+-  str += ws + valueStr
++    str += ws + valueStr
+ 
+-  if (ctx.inFlow) {
+-    if (valueCommentDone && onComment) onComment()
+-  } else if (valueComment && !valueCommentDone) {
+-    str += lineComment(str, ctx.indent, commentString(valueComment))
+-  } else if (chompKeep && onChompKeep) {
+-    onChompKeep()
+-  }
++    if (ctx.inFlow) {
++      if (valueCommentDone && onComment) onComment()
++    } else if (valueComment && !valueCommentDone) {
++      str += lineComment(str, ctx.indent, commentString(valueComment))
++    } else if (chompKeep && onChompKeep) {
++      onChompKeep()
++    }
+ 
+-  return str
++    return str
++  } finally {
++    ctx.implicitKey = prevImplicitKey
++    ctx.indent = prevIndent
++    ctx.indentAtStart = prevIndentAtStart
++    ctx.forceBlockIndent = prevForceBlockIndent
++  }
+ }
+diff --git a/src/stringify/stringifyString.ts b/src/stringify/stringifyString.ts
+index 79b4b0a..98e0b59 100644
+--- a/src/stringify/stringifyString.ts
++++ b/src/stringify/stringifyString.ts
+@@ -325,19 +325,41 @@ function plainString(
+       return quotedString(value, ctx)
+     }
+   }
+-  const str = value.replace(/\n+/g, `$&\n${indent}`)
++  const hasNl = value.includes('\n')
++  const str = hasNl ? value.replace(/\n+/g, `$&\n${indent}`) : value
+   // Verify that output will be parsed as a string, as e.g. plain numbers and
+   // booleans get parsed with those types in v1.2 (e.g. '42', 'true' & '0.9e-3'),
+   // and others in v1.1.
+   if (actualString) {
+-    const test = (tag: CollectionTag | ScalarTag) =>
+-      tag.default && tag.tag !== 'tag:yaml.org,2002:str' && tag.test?.(str)
+-    const { compat, tags } = ctx.doc.schema
+-    if (tags.some(test) || compat?.some(test)) return quotedString(value, ctx)
++    const schema = ctx.doc.schema
++    let matched = false
++    const { testTags, isDefaultCore } = getStringifyTestTags(schema)
++    if (!isDefaultCore || canMatchCoreScalarStr(str)) {
++      for (let i = 0; i < testTags.length; ++i) {
++        if (testTags[i].test!(str)) {
++          matched = true
++          break
++        }
++      }
++    }
++    if (!matched && schema.compat) {
++      const compat = schema.compat
++      for (let i = 0; i < compat.length; ++i) {
++        const tag = compat[i]
++        if (tag.default && tag.tag !== 'tag:yaml.org,2002:str' && tag.test?.(str)) {
++          matched = true
++          break
++        }
++      }
++    }
++    if (matched) return quotedString(value, ctx)
+   }
+-  return implicitKey
+-    ? str
+-    : foldFlowLines(str, indent, FOLD_FLOW, getFoldOptions(ctx, false))
++  if (implicitKey) return str
++  const lw = ctx.options.lineWidth
++  if (lw <= 0 || (!hasNl && (ctx.indentAtStart ?? 0) + str.length <= lw)) {
++    return str
++  }
++  return foldFlowLines(str, indent, FOLD_FLOW, getFoldOptions(ctx, false))
+ }
+ 
+ export function stringifyString(
+@@ -361,34 +383,98 @@ export function stringifyString(
+   let { type } = item
+   if (type !== Scalar.QUOTE_DOUBLE) {
+     // force double quotes on control characters & unpaired surrogates
+-    if (/[\x00-\x08\x0b-\x1f\x7f-\x9f\u{D800}-\u{DFFF}]/u.test(ss.value))
+-      type = Scalar.QUOTE_DOUBLE
+-  }
+-
+-  const _stringify = (_type: string | undefined) => {
+-    switch (_type) {
+-      case Scalar.BLOCK_FOLDED:
+-      case Scalar.BLOCK_LITERAL:
+-        return implicitKey || inFlow
+-          ? quotedString(ss.value, ctx) // blocks are not valid inside flow containers
+-          : blockString(ss, ctx, onComment, onChompKeep)
+-      case Scalar.QUOTE_DOUBLE:
+-        return doubleQuotedString(ss.value, ctx)
+-      case Scalar.QUOTE_SINGLE:
+-        return singleQuotedString(ss.value, ctx)
+-      case Scalar.PLAIN:
+-        return plainString(ss, ctx, onComment, onChompKeep)
+-      default:
+-        return null
+-    }
++    if (hasControlOrSurrogate(ss.value)) type = Scalar.QUOTE_DOUBLE
+   }
+ 
+-  let res = _stringify(type)
++  let res = stringifyByType(type, ss, ctx, implicitKey, inFlow, onComment, onChompKeep)
+   if (res === null) {
+     const { defaultKeyType, defaultStringType } = ctx.options
+     const t = (implicitKey && defaultKeyType) || defaultStringType
+-    res = _stringify(t)
++    res = stringifyByType(t, ss, ctx, implicitKey, inFlow, onComment, onChompKeep)
+     if (res === null) throw new Error(`Unsupported default string type ${t}`)
+   }
+   return res
+ }
++
++const controlCharRe = /[\x00-\x08\x0b-\x1f\x7f-\x9f\u{D800}-\u{DFFF}]/u
++
++function hasControlOrSurrogate(s: string): boolean {
++  const len = s.length
++  for (let i = 0; i < len; ++i) {
++    const cc = s.charCodeAt(i)
++    if (cc < 0x20) {
++      if (cc !== 0x09 && cc !== 0x0a) return true
++    } else if (cc >= 0x7f) {
++      if (cc <= 0x9f) return true
++      if (cc >= 0xd800 && cc <= 0xdfff) return controlCharRe.test(s)
++    }
++  }
++  return false
++}
++
++function stringifyByType(
++  _type: string | undefined,
++  ss: StringifyScalar,
++  ctx: StringifyContext,
++  implicitKey: boolean | undefined,
++  inFlow: boolean | null,
++  onComment: (() => void) | undefined,
++  onChompKeep: (() => void) | undefined
++): string | null {
++  switch (_type) {
++    case Scalar.BLOCK_FOLDED:
++    case Scalar.BLOCK_LITERAL:
++      return implicitKey || inFlow
++        ? quotedString(ss.value, ctx) // blocks are not valid inside flow containers
++        : blockString(ss, ctx, onComment, onChompKeep)
++    case Scalar.QUOTE_DOUBLE:
++      return doubleQuotedString(ss.value, ctx)
++    case Scalar.QUOTE_SINGLE:
++      return singleQuotedString(ss.value, ctx)
++    case Scalar.PLAIN:
++      return plainString(ss, ctx, onComment, onChompKeep)
++    default:
++      return null
++  }
++}
++
++const stringifyTestTagsCache = new WeakMap<
++  object,
++  { testTags: Array<CollectionTag | ScalarTag>; isDefaultCore: boolean }
++>()
++
++function canMatchCoreScalarStr(value: string): boolean {
++  if (value.length === 0) return true
++  const c = value.charCodeAt(0)
++  return (
++    (c >= 48 && c <= 57) ||
++    c === 45 || c === 43 || c === 46 || c === 126 ||
++    c === 110 || c === 78 || c === 116 || c === 84 || c === 102 || c === 70
++  )
++}
++
++function getStringifyTestTags(schema: StringifyContext['doc']['schema']) {
++  let cached = stringifyTestTagsCache.get(schema)
++  if (!cached) {
++    const testTags: Array<CollectionTag | ScalarTag> = []
++    let isDefaultCore = schema.name === 'core'
++    for (let i = 0; i < schema.tags.length; ++i) {
++      const tag = schema.tags[i]
++      if (tag.default && tag.tag !== 'tag:yaml.org,2002:str' && tag.test) {
++        testTags.push(tag)
++        const tn = tag.tag
++        if (
++          tn !== 'tag:yaml.org,2002:null' &&
++          tn !== 'tag:yaml.org,2002:bool' &&
++          tn !== 'tag:yaml.org,2002:int' &&
++          tn !== 'tag:yaml.org,2002:float'
++        ) {
++          isDefaultCore = false
++        }
++      }
++    }
++    cached = { testTags, isDefaultCore }
++    stringifyTestTagsCache.set(schema, cached)
++  }
++  return cached
++}

@@ -64,6 +64,22 @@ Run locally (see [`benchmarks/README.md`](benchmarks/README.md) for Node.js & We
 node benchmarks/run-bench.mjs --diagnose
 ```
 
+## Real-World OSS Case Study: `eemeli/yaml` (~316M npm downloads/week)
+
+Applied `v8-natives-perf` to [`eemeli/yaml`](https://github.com/eemeli/yaml) (`528ef30d`), a CPU-intensive pure-JS YAML 1.2 parser/serializer whose JS object graph / AST / custom Schema hook architecture makes a WASM rewrite impractical. All **3,413 upstream tests** (including YAML 1.2 Test Suite & JSONTestSuite) and `eslint` pass with **0 errors / 0 warnings**.
+
+Measured on **Node v22.23.2 (V8 12.4) / Apple M4 Max** (clean V8, 10 ABBA rounds, median `ms/call`):
+
+| Workload | Baseline | Skill-Optimized | Speedup | Parity |
+| :--- | ---: | ---: | ---: | :---: |
+| `k8s-parseAll` (45 multi-doc K8s manifests) | 2.753 ms | 1.675 ms | **1.64×** | PASS |
+| `openapi-parse` (Nested OpenAPI 3.1 spec) | 3.828 ms | 2.552 ms | **1.50×** | PASS |
+| `lockfile-parse` (Large dependency map + flow) | 6.250 ms | 3.904 ms | **1.60×** | PASS |
+| `ci-workflow-parse` (CI workflow + block scalars) | 0.978 ms | 0.630 ms | **1.55×** | PASS |
+| `openapi-stringify` (JS object graph → YAML) | 4.258 ms | 1.460 ms | **2.92×** | PASS |
+
+Full diagnostic breakdown, reproducible benchmark harness, and unified patch: [`case-studies/yaml-perf/README.md`](case-studies/yaml-perf/README.md).
+
 ## Quick Usage
 
 ### Browser / WebGL Audit (Playwright + CDP Profiler)
@@ -89,6 +105,11 @@ node skills/v8-natives-perf/scripts/v8-audit.mjs \
 .
 ├── LICENSE
 ├── README.md
+├── case-studies/
+│   └── yaml-perf/
+│       ├── README.md
+│       ├── bench-yaml.mjs
+│       └── yaml-v8-perf.patch
 ├── benchmarks/
 │   ├── README.md
 │   ├── build-wasm.mjs
