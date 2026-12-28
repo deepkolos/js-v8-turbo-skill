@@ -126,56 +126,6 @@ node skills/v8-natives-perf/scripts/v8-audit.mjs \
   --node-entry=./bench.mjs
 ```
 
-## Repository Structure
-
-```text
-.
-├── LICENSE
-├── README.md
-├── docs/
-│   ├── index.html
-│   └── assets/
-│       ├── intro.mp4
-│       ├── intro.webm
-│       └── intro-poster.png
-├── case-studies/
-│   ├── fast-xml-parser-perf/
-│   │   ├── README.md
-│   │   ├── bench-fxp.mjs
-│   │   └── fxp-v8-perf.patch
-│   ├── markdown-it-perf/
-│   │   ├── README.md
-│   │   ├── bench-mdit.mjs
-│   │   └── markdown-it-v8-perf.patch
-│   └── yaml-perf/
-│       ├── README.md
-│       ├── bench-yaml.mjs
-│       └── yaml-v8-perf.patch
-├── benchmarks/
-│   ├── README.md
-│   ├── build-wasm.mjs
-│   ├── run-bench.mjs
-│   ├── serve-web.mjs
-│   ├── cases/
-│   │   └── index.mjs
-│   ├── dist/
-│   │   └── bench.wasm
-│   ├── rust-wasm/
-│   │   ├── Cargo.toml
-│   │   └── src/lib.rs
-│   └── web/
-│       └── index.html
-└── skills/
-    └── v8-natives-perf/
-        ├── SKILL.md
-        ├── agents/
-        │   └── openai.yaml
-        ├── references/
-        │   └── v8-patterns.md
-        └── scripts/
-            └── v8-audit.mjs
-```
-
 ## License
 
 MIT
