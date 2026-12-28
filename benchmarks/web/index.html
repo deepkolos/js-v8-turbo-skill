@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>V8 Turbo Skill Benchmark — Browser / Mobile WebView</title>
+  <style>
+    body {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      background: #0d1117;
+      color: #c9d1d9;
+      padding: 16px;
+      line-height: 1.5;
+    }
+    h1 { font-size: 16px; color: #58a6ff; margin: 0 0 8px; }
+    #status { color: #e3b341; margin-bottom: 12px; }
+    table { border-collapse: collapse; width: 100%; font-size: 12px; margin-top: 8px; }
+    th, td { border: 1px solid #30363d; padding: 6px 8px; text-align: right; }
+    th:first-child, td:first-child { text-align: left; }
+    pre { background: #161b22; padding: 10px; border-radius: 6px; overflow: auto; font-size: 11px; }
+  </style>
+</head>
+<body>
+  <h1>V8 Turbo Skill Benchmark (Naive JS vs Skill-Opt JS vs Rust WASM)</h1>
+  <div id="status">Initializing...</div>
+  <div id="table"></div>
+  <pre id="raw"></pre>
+
+  <script type="module">
+    import { createBenchCases } from '../cases/index.mjs';
+
+    const statusEl = document.getElementById('status');
+    const tableEl = document.getElementById('table');
+    const rawEl = document.getElementById('raw');
+
+    const params = new URLSearchParams(location.search);
+    const rounds = Math.max(2, Number(params.get('rounds') || 8));
+    const warmup = Math.max(2, Number(params.get('warmup') || 4));
+    const reps = Math.max(1, Number(params.get('reps') || 5));
+    const autoReport = params.get('report') !== '0';
+
+    function median(arr) {
+      const s = [...arr].sort((a, b) => a - b);
+      const mid = Math.floor(s.length / 2);
+      return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+    }
+
+    function measureVariant(c, variant, nReps) {
+      const fn = c[variant];
+      let last;
+      let totalMs = 0;
+      for (let i = 0; i < nReps; i++) {
+        c.reset?.(variant);
+        const t0 = performance.now();
+        last = fn();
+        totalMs += performance.now() - t0;
+      }
+      return { ms: totalMs / nReps, result: last };
+    }
+
+    const yieldFrame = () => new Promise((r) => setTimeout(r, 30));
+
+    async function run() {
+      try {
+        statusEl.textContent = 'Loading bench.wasm...';
+        const resp = await fetch('../dist/bench.wasm');
+        if (!resp.ok) throw new Error(`Failed to fetch bench.wasm: ${resp.status}`);
+        const bytes = await resp.arrayBuffer();
+        const { instance: wasm } = await WebAssembly.instantiate(bytes, {});
+
+        const cases = createBenchCases(wasm);
+        const orders = [
+          ['naive', 'optimized', 'wasm'],
+          ['wasm', 'optimized', 'naive'],
+          ['optimized', 'wasm', 'naive'],
+          ['naive', 'wasm', 'optimized'],
+        ];
+
+        const results = [];
+        for (const c of cases) {
+          statusEl.textContent = `Running ${c.id}...`;
+          await yieldFrame();
+
+          c.reset?.('naive');
+          const rNaive = c.naive();
+          c.reset?.('optimized');
+          const rOpt = c.optimized();
+          c.reset?.('wasm');
+          const rWasm = c.wasm();
+
+          if (!c.verify(rNaive, rOpt) || !c.verify(rNaive, rWasm)) {
+            throw new Error(`Mismatch in ${c.id}: naive=${rNaive}, opt=${rOpt}, wasm=${rWasm}`);
+          }
+
+          for (let w = 0; w < warmup; w++) {
+            c.reset?.('naive'); c.naive();
+            c.reset?.('optimized'); c.optimized();
+            c.reset?.('wasm'); c.wasm();
+          }
+
+          const samples = { naive: [], optimized: [], wasm: [] };
+          for (let r = 0; r < rounds; r++) {
+            const order = orders[r % orders.length];
+            for (const variant of order) {
+              const { ms, result } = measureVariant(c, variant, reps);
+              if (!c.verify(rNaive, result)) {
+                throw new Error(`Drift mismatch in ${c.id} (${variant})`);
+              }
+              samples[variant].push(ms);
+            }
+          }
+
+          const naiveMs = median(samples.naive);
+          const optMs = median(samples.optimized);
+          const wasmMs = median(samples.wasm);
+          results.push({
+            id: c.id,
+            title: c.title,
+            naiveMs,
+            optMs,
+            wasmMs,
+            optSpeedupOverNaive: naiveMs / optMs,
+            wasmSpeedupOverNaive: naiveMs / wasmMs,
+            optVsWasmRatio: optMs / wasmMs,
+          });
+        }
+
+        const payload = {
+          userAgent: navigator.userAgent,
+          hardwareConcurrency: navigator.hardwareConcurrency,
+          deviceMemory: navigator.deviceMemory ?? null,
+          platform: navigator.platform,
+          rounds,
+          warmup,
+          reps,
+          timestamp: new Date().toISOString(),
+          results,
+        };
+
+        window.__BENCH_RESULT = payload;
+        console.log('__BENCH_JSON__' + JSON.stringify(payload));
+
+        let html = '<table><thead><tr><th>Case</th><th>Naive JS</th><th>Opt JS</th><th>Rust WASM</th><th>Opt/Naive</th><th>Opt vs WASM</th></tr></thead><tbody>';
+        for (const r of results) {
+          const vs = r.optVsWasmRatio <= 1
+            ? `${(1 / r.optVsWasmRatio).toFixed(2)}x faster JS`
+            : `${r.optVsWasmRatio.toFixed(2)}x of WASM`;
+          html += `<tr><td>${r.id}</td><td>${r.naiveMs.toFixed(3)}</td><td>${r.optMs.toFixed(3)}</td><td>${r.wasmMs.toFixed(3)}</td><td><b>${r.optSpeedupOverNaive.toFixed(2)}x</b></td><td>${vs}</td></tr>`;
+        }
+        html += '</tbody></table>';
+        tableEl.innerHTML = html;
+        rawEl.textContent = JSON.stringify(payload, null, 2);
+        statusEl.textContent = 'DONE';
+        statusEl.style.color = '#3fb950';
+
+        if (autoReport) {
+          await fetch('/__report', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(payload),
+          }).catch(() => {});
+        }
+      } catch (err) {
+        statusEl.textContent = `ERROR: ${err.message}`;
+        statusEl.style.color = '#f85149';
+        rawEl.textContent = String(err.stack || err);
+        if (autoReport) {
+          await fetch('/__report', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ error: String(err.stack || err), userAgent: navigator.userAgent }),
+          }).catch(() => {});
+        }
+      }
+    }
+
+    run();
+  </script>
+</body>
+</html>

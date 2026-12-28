@@ -1,6 +1,6 @@
 # js-v8-turbo-skill
 
-Agent skill for diagnosing and optimizing JavaScript/TypeScript hot paths in Chromium and Node.js V8 using `--allow-natives-syntax`, `--trace-deopt-verbose`, and CDP V8 CPU Profiler.
+Agent skill for diagnosing and optimizing JavaScript/TypeScript hot paths in Chromium, Android WebView, and Node.js V8 using `--allow-natives-syntax`, `--trace-deopt-verbose`, and CDP V8 CPU Profiler.
 
 Originally extracted and generalized from `@deepkolos/three.wasm` (`v8-natives-perf`) as a standalone open-source skill repository.
 
@@ -34,7 +34,21 @@ npx skills add deepkolos/js-v8-turbo-skill --list
 
 Built from classic V8 performance pitfalls documented on [v8.dev/blog](https://v8.dev/blog) (`elements-kinds`, `fast-properties`, `maglev`) and real renderer regressions. Every case verifies exact/floating-point output parity across all three variants.
 
-Measured on **Node v22.23.2 (V8 12.4) / Apple M4 Max** (clean V8, zero natives flags, 8 balanced rounds × 5 reps, median `ms/call`):
+### Mobile Android System WebView (Physical Device)
+
+- **Environment:** Android 16 · vivo V2520A (Snapdragon 8 Elite / SM8750, `arm64-v8a`) · Android System WebView `Chrome/134.0.6998.135` (8 balanced rounds × 20 reps, median `ms/call`)
+
+| Case | Reference | Naive JS | Skill-Opt JS | Rust WASM | Opt JS / Naive | Opt JS vs WASM |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
+| `elements-kind-mat4` | [v8.dev/blog/elements-kinds](https://v8.dev/blog/elements-kinds) | 8.418 ms | 1.175 ms | 0.823 ms | **7.16×** | 1.43× of WASM |
+| `megamorphic-shape-ic` | [v8.dev/blog/fast-properties](https://v8.dev/blog/fast-properties) | 16.368 ms | 0.778 ms | 0.880 ms | **21.05×** | **1.13× faster JS** |
+| `holey-vs-packed-array` | [v8.dev/blog/elements-kinds](https://v8.dev/blog/elements-kinds) | 4.953 ms | 1.755 ms | 1.585 ms | **2.82×** | 1.11× of WASM |
+| `dict-mode-draw-dispatch` | [v8.dev/blog/fast-properties](https://v8.dev/blog/fast-properties) | 15.713 ms | 0.558 ms | 0.625 ms | **28.18×** | **1.12× faster JS** |
+| `int32-smi-hash` | [v8.dev/blog/maglev](https://v8.dev/blog/maglev) | 17.935 ms | 2.360 ms | 2.358 ms | **7.60×** | **1.00× parity** |
+
+### Desktop Node.js (Apple Silicon)
+
+- **Environment:** Node `v22.23.2` (`V8 12.4`) · Apple M4 Max (`darwin-arm64`) (8 balanced rounds × 5 reps, median `ms/call`)
 
 | Case | Reference | Naive JS | Skill-Opt JS | Rust WASM | Opt JS / Naive | Opt JS vs WASM |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: |
@@ -44,7 +58,7 @@ Measured on **Node v22.23.2 (V8 12.4) / Apple M4 Max** (clean V8, zero natives f
 | `dict-mode-draw-dispatch` | [v8.dev/blog/fast-properties](https://v8.dev/blog/fast-properties) | 9.167 ms | 0.383 ms | 0.389 ms | **23.96×** | **1.02× faster JS** |
 | `int32-smi-hash` | [v8.dev/blog/maglev](https://v8.dev/blog/maglev) | 6.569 ms | 2.484 ms | 2.509 ms | **2.64×** | **1.01× faster JS** |
 
-Run locally (see [`benchmarks/README.md`](benchmarks/README.md) for full details):
+Run locally (see [`benchmarks/README.md`](benchmarks/README.md) for Node.js & WebView instructions):
 
 ```bash
 node benchmarks/run-bench.mjs --diagnose
@@ -79,13 +93,16 @@ node skills/v8-natives-perf/scripts/v8-audit.mjs \
 │   ├── README.md
 │   ├── build-wasm.mjs
 │   ├── run-bench.mjs
+│   ├── serve-web.mjs
 │   ├── cases/
 │   │   └── index.mjs
 │   ├── dist/
 │   │   └── bench.wasm
-│   └── rust-wasm/
-│       ├── Cargo.toml
-│       └── src/lib.rs
+│   ├── rust-wasm/
+│   │   ├── Cargo.toml
+│   │   └── src/lib.rs
+│   └── web/
+│       └── index.html
 └── skills/
     └── v8-natives-perf/
         ├── SKILL.md
