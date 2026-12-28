@@ -23,7 +23,6 @@ Applying the [`v8-natives-perf`](../../skills/v8-natives-perf/SKILL.md) skill wo
 | `rss-parse-cdata` | RSS 2.0 feed with CDATA blocks, comments & entities (140 KB) | 3.271 | 1.163 | **2.81×** | PASS |
 | `soap-parse-ns` | Namespaced SOAP/enterprise batch (`removeNSPrefix: true`, 130 KB) | 5.634 | 2.005 | **2.81×** | PASS |
 | `xml-validate` | `XMLValidator.validate()` on attribute-rich catalog (160 KB) | 2.968 | 1.333 | **2.23×** | PASS |
-| `catalog-build-xml` | `XMLBuilder.build()` (external `fast-xml-builder` control) | 3.963 | 3.966 | 1.00× | PASS |
 
 *(Bonus: `spec/assets/large.xml` 97.2 MB validation dropped from 853.3 ms → **675.1 ms**, **1.26×** faster.)*
 

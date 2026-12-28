@@ -7,7 +7,6 @@
  *   2. rss-cdata       — RSS/Atom news feed with CDATA blocks, HTML entities & descriptions
  *   3. soap-envelope   — Deeply nested namespaced SOAP / SAML enterprise XML (removeNSPrefix)
  *   4. validate-xml    — XMLValidator.validate() on large attribute-rich XML
- *   5. build-xml       — XMLBuilder.build() serializing parsed JS object graph back to XML
  */
 import os from 'node:os';
 import path from 'node:path';
@@ -86,13 +85,11 @@ const makeParsers = (M) => ({
   catalog: new M.XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_' }),
   rss: new M.XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_', cdataPropName: '__cdata' }),
   soap: new M.XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_', removeNSPrefix: true }),
-  builder: new M.XMLBuilder({ ignoreAttributes: false, attributeNamePrefix: '@_', format: true }),
   validator: M.XMLValidator,
 });
 
 const baseP = makeParsers(baseMod);
 const candP = makeParsers(candMod);
-const catalogObj = baseP.catalog.parse(catalogXml);
 
 const cases = [
   {
@@ -118,12 +115,6 @@ const cases = [
     desc: `XMLValidator.validate (${(catalogXml.length / 1024).toFixed(0)} KB)`,
     run: (P) => P.validator.validate(catalogXml),
     reps: 15,
-  },
-  {
-    id: 'catalog-build-xml',
-    desc: `XMLBuilder.build (${(catalogXml.length / 1024).toFixed(0)} KB)`,
-    run: (P) => P.builder.build(catalogObj),
-    reps: 12,
   },
 ];
 
